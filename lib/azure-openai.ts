@@ -31,6 +31,12 @@ type GeneratedCommentReply = {
   citations: PostCommentCitation[];
 };
 
+const realisticImagePromptGuidance =
+  "Photorealistic editorial image prompt for an AI image model. Describe a plausible real-world photograph when possible, with realistic people, places, objects, lighting, materials, and camera framing. Avoid anime, cartoons, comics, 3D renders, abstract graphics, vector art, text, and logos.";
+
+const realisticImagePromptConstraint =
+  "Photorealistic editorial image. Use realistic camera framing, lighting, materials, and plausible real-world details. Avoid anime, cartoons, comics, 3D renders, abstract graphics, vector art, text, and logos.";
+
 let envLoaded = false;
 
 export function getAzureModelNames(): { contentModel: string; imageModel: string } {
@@ -65,8 +71,7 @@ export async function generatePostCopy(
           title: "Feed title, max 80 characters",
           description: "Feed description, max 180 characters",
           body: "Self-contained briefing, 4 to 7 short paragraphs. Explain the main idea, key details available from the source, why it may matter, and any caveats or unknowns.",
-          imagePrompt:
-            "Editorial image prompt for an AI image model, no text or logos",
+          imagePrompt: realisticImagePromptGuidance,
           imageAlt: "Accessible alt text for the generated image",
           topics:
             "One to three topics selected from: AI, Technology, Programming, Security, Startups, Science, Business",
@@ -473,7 +478,7 @@ function validateGeneratedCopy(value: unknown): GeneratedCopy {
     title: value.title.trim(),
     description: value.description.trim(),
     body: value.body.trim(),
-    imagePrompt: value.imagePrompt.trim(),
+    imagePrompt: `${value.imagePrompt.trim()} ${realisticImagePromptConstraint}`,
     imageAlt: value.imageAlt.trim(),
     topics: value.topics,
   };
