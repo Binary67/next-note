@@ -518,7 +518,7 @@ function PostCard({
               </span>
             </div>
             <div className="mt-1 truncate text-sm text-[var(--app-muted)]">
-              Hacker News source
+              {post.sourceLabel} source
             </div>
           </div>
         </div>
@@ -564,8 +564,12 @@ function PostCard({
             {topic}
           </span>
         ))}
-        <SourceLink href={post.sourceUrl}>Original</SourceLink>
-        <SourceLink href={post.hnUrl}>Discussion</SourceLink>
+        <SourceLink href={post.primaryUrl}>{post.primaryLabel}</SourceLink>
+        {post.secondaryUrl ? (
+          <SourceLink href={post.secondaryUrl}>
+            {post.secondaryLabel ?? "Reference"}
+          </SourceLink>
+        ) : null}
       </div>
 
       <div className="mt-5 flex items-center justify-between border-t border-[var(--app-line-soft)] pt-3 text-[var(--app-muted)]">
@@ -1107,11 +1111,11 @@ function getPostInteractionAffinity(
 
 function getSourceQualityScore(post: GeneratedPostIndexItem): number {
   const scoreSignal = Math.min(
-    Math.log1p(Math.max(post.sourceScore, 0)) / Math.log1p(1200),
+    Math.log1p(Math.max(post.score ?? 0, 0)) / Math.log1p(1200),
     1,
   );
   const discussionSignal = Math.min(
-    Math.log1p(Math.max(post.sourceComments, 0)) / Math.log1p(300),
+    Math.log1p(Math.max(post.comments ?? 0, 0)) / Math.log1p(300),
     1,
   );
 

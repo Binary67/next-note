@@ -10,16 +10,29 @@ export const generatedPostTopics = [
 
 export type GeneratedPostTopic = (typeof generatedPostTopics)[number];
 
+export type GeneratedPostSourceType = "hackernews" | "arxiv";
+
 export type GeneratedPostSource = {
-  type: "hackernews";
-  hnItemId: number;
-  hnUrl: string;
-  sourceUrl: string;
+  type: GeneratedPostSourceType;
+  sourceId: string;
+  sourceLabel: string;
+  primaryUrl: string;
+  primaryLabel: string;
+  secondaryUrl?: string;
+  secondaryLabel?: string;
   sourceTitle: string;
   sourceBy: string;
-  sourceScore: number;
-  sourceComments: number;
-  sourceTime: string;
+  publishedAt: string;
+  score?: number;
+  comments?: number;
+};
+
+export type SourceCandidate = GeneratedPostSource & {
+  contentKind: "article" | "paper";
+  contentTitle?: string;
+  contentDescription?: string;
+  contentText?: string;
+  categories?: string[];
 };
 
 export type GeneratedPostContent = {
@@ -72,24 +85,31 @@ export type GeneratedPostIndexItem = {
   imagePath: string;
   imageAlt: string;
   createdAt: string;
-  sourceType: "hackernews";
-  hnItemId: number;
-  hnUrl: string;
-  sourceUrl: string;
-  sourceScore: number;
-  sourceComments: number;
+  sourceType: GeneratedPostSourceType;
+  sourceId: string;
+  sourceLabel: string;
+  primaryUrl: string;
+  primaryLabel: string;
+  secondaryUrl?: string;
+  secondaryLabel?: string;
+  sourceTitle: string;
+  sourceBy: string;
+  publishedAt: string;
+  score?: number;
+  comments?: number;
   contentModel: string;
   topics: GeneratedPostTopic[];
 };
 
-export type ConsumedHackerNewsItemStatus =
+export type ConsumedSourceItemStatus =
   | "generated"
   | "rejected_quality"
-  | "no_article_text";
+  | "no_source_text";
 
-export type ConsumedHackerNewsItem = {
-  hnItemId: number;
+export type ConsumedSourceItem = {
+  sourceType: GeneratedPostSourceType;
+  sourceId: string;
   sourceUrl: string;
-  status: ConsumedHackerNewsItemStatus;
+  status: ConsumedSourceItemStatus;
   consumedAt: string;
 };

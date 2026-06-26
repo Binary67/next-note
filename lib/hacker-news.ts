@@ -1,3 +1,5 @@
+import type { SourceCandidate } from "./generated-post-types";
+
 export type HackerNewsStory = {
   id: number;
   by: string;
@@ -49,6 +51,47 @@ export async function* fetchUnusedHackerNewsStories(
     yield {
       story: item,
       articlePreview: await fetchArticlePreview(item.url),
+    };
+  }
+}
+
+export async function* fetchHackerNewsCandidates(
+  usedSourceIds: Set<string>,
+  usedSourceUrls: Set<string>,
+): AsyncGenerator<SourceCandidate> {
+  const usedItemIds = new Set(
+    Array.from(usedSourceIds)
+      .map((sourceId) => Number.parseInt(sourceId, 10))
+      .filter(Number.isInteger),
+  );
+
+  for await (const { story, articlePreview } of fetchUnusedHackerNewsStories(
+    usedItemIds,
+    usedSourceUrls,
+  )) {
+    const primaryUrl = canonicalizeSourceUrl(story.url) ?? story.url;
+
+    if (!primaryUrl) {
+      continue;
+    }
+
+    yield {
+      type: "hackernews",
+      sourceId: String(story.id),
+      sourceLabel: "Hacker News",
+      primaryUrl,
+      primaryLabel: "Original",
+      secondaryUrl: `https://news.ycombinator.com/item?id=${story.id}`,
+      secondaryLabel: "Discussion",
+      sourceTitle: story.title,
+      sourceBy: story.by,
+      publishedAt: new Date(story.time * 1000).toISOString(),
+      score: story.score ?? 0,
+      comments: story.descendants ?? 0,
+      contentKind: "article",
+      contentTitle: articlePreview.title ?? story.title,
+      contentDescription: articlePreview.description,
+      contentText: articlePreview.text,
     };
   }
 }

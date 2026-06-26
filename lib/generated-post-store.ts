@@ -1,8 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type {
-  ConsumedHackerNewsItem,
-  ConsumedHackerNewsItemStatus,
+  ConsumedSourceItem,
+  ConsumedSourceItemStatus,
   GeneratedPost,
   GeneratedPostIndexItem,
   PostCommentMessage,
@@ -13,9 +13,9 @@ const dataDirectory = path.join(process.cwd(), "data", "generated-posts");
 const postDirectory = path.join(dataDirectory, "posts");
 const commentDirectory = path.join(dataDirectory, "comments");
 const indexPath = path.join(dataDirectory, "index.json");
-const consumedHackerNewsItemsPath = path.join(
+const consumedSourceItemsPath = path.join(
   dataDirectory,
-  "consumed-hn-items.json",
+  "consumed-source-items.json",
 );
 const publicImageDirectory = path.join(process.cwd(), "public", "generated-posts");
 
@@ -127,45 +127,44 @@ export async function appendPostCommentThreadMessages({
   return sortCommentThreads([nextThread])[0];
 }
 
-export async function readConsumedHackerNewsItems(): Promise<
-  ConsumedHackerNewsItem[]
-> {
-  try {
-    const file = await readFile(consumedHackerNewsItemsPath, "utf8");
+export async function readConsumedSourceItems(): Promise<ConsumedSourceItem[]> {
+  const consumedItems = await readJsonFile<ConsumedSourceItem[]>(
+    consumedSourceItemsPath,
+    [],
+  );
 
-    return JSON.parse(file) as ConsumedHackerNewsItem[];
-  } catch (error) {
-    if (isMissingFileError(error)) {
-      return [];
-    }
-
-    throw error;
-  }
+  return mergeConsumedSourceItems(consumedItems);
 }
 
-export async function markConsumedHackerNewsItem({
-  hnItemId,
+export async function markConsumedSourceItem({
+  sourceType,
+  sourceId,
   sourceUrl,
   status,
 }: {
-  hnItemId: number;
+  sourceType: ConsumedSourceItem["sourceType"];
+  sourceId: string;
   sourceUrl: string;
-  status: ConsumedHackerNewsItemStatus;
+  status: ConsumedSourceItemStatus;
 }): Promise<void> {
-  const consumed = await readConsumedHackerNewsItems();
-  const item: ConsumedHackerNewsItem = {
-    hnItemId,
+  const consumed = await readConsumedSourceItems();
+  const item: ConsumedSourceItem = {
+    sourceType,
+    sourceId,
     sourceUrl,
     status,
     consumedAt: new Date().toISOString(),
   };
-  const nextItems = [
+  const nextItems = mergeConsumedSourceItems([
     item,
-    ...consumed.filter((current) => current.hnItemId !== hnItemId),
-  ].sort((a, b) => b.consumedAt.localeCompare(a.consumedAt));
+    ...consumed.filter(
+      (current) =>
+        current.sourceType !== sourceType || current.sourceId !== sourceId,
+    ),
+  ]);
 
   await mkdir(dataDirectory, { recursive: true });
-  await writeJsonAtomic(consumedHackerNewsItemsPath, nextItems);
+  await writeJsonAtomic(consumedSourceItemsPath, nextItems);
 }
 
 export async function saveGeneratedPostImage(
@@ -228,14 +227,54 @@ function toIndexItem(post: GeneratedPost): GeneratedPostIndexItem {
     imageAlt: post.generated.imageAlt,
     createdAt: post.meta.createdAt,
     sourceType: post.source.type,
-    hnItemId: post.source.hnItemId,
-    hnUrl: post.source.hnUrl,
-    sourceUrl: post.source.sourceUrl,
-    sourceScore: post.source.sourceScore,
-    sourceComments: post.source.sourceComments,
+    sourceId: post.source.sourceId,
+    sourceLabel: post.source.sourceLabel,
+    primaryUrl: post.source.primaryUrl,
+    primaryLabel: post.source.primaryLabel,
+    secondaryUrl: post.source.secondaryUrl,
+    secondaryLabel: post.source.secondaryLabel,
+    sourceTitle: post.source.sourceTitle,
+    sourceBy: post.source.sourceBy,
+    publishedAt: post.source.publishedAt,
+    score: post.source.score,
+    comments: post.source.comments,
     contentModel: post.meta.contentModel,
     topics: post.generated.topics,
   };
+}
+
+async function readJsonFile<T>(filePath: string, fallback: T): Promise<T> {
+  try {
+    const file = await readFile(filePath, "utf8");
+
+    return JSON.parse(file) as T;
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return fallback;
+    }
+
+    throw error;
+  }
+}
+
+function mergeConsumedSourceItems(
+  items: ConsumedSourceItem[],
+): ConsumedSourceItem[] {
+  const seenKeys = new Set<string>();
+  const sortedItems = [...items].sort((a, b) =>
+    b.consumedAt.localeCompare(a.consumedAt),
+  );
+
+  return sortedItems.filter((item) => {
+    const key = `${item.sourceType}:${item.sourceId}`;
+
+    if (seenKeys.has(key)) {
+      return false;
+    }
+
+    seenKeys.add(key);
+    return true;
+  });
 }
 
 async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
@@ -250,6 +289,6 @@ function isMissingFileError(error: unknown): boolean {
     typeof error === "object" &&
     error !== null &&
     "code" in error &&
-    error.code === "ENOENT"
+      error.code === "ENOENT"
   );
 }

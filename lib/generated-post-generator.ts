@@ -1,15 +1,20 @@
+import { fetchArxivCandidates } from "./arxiv";
 import {
   generatedPostImagePublicPath,
-  markConsumedHackerNewsItem,
-  readConsumedHackerNewsItems,
+  markConsumedSourceItem,
+  readConsumedSourceItems,
   readPostIndex,
   saveGeneratedPost,
   saveGeneratedPostImage,
 } from "./generated-post-store";
 import type {
+  ConsumedSourceItem,
+  ConsumedSourceItemStatus,
   GeneratedPost,
   GeneratedPostIndexItem,
+  GeneratedPostSourceType,
   GeneratedPostTopic,
+  SourceCandidate,
 } from "./generated-post-types";
 import {
   evaluateSourceQuality,
@@ -19,95 +24,131 @@ import {
 } from "./azure-openai";
 import {
   canonicalizeSourceUrl,
-  fetchUnusedHackerNewsStories,
-  type ArticlePreview,
-  type HackerNewsStory,
+  fetchHackerNewsCandidates,
 } from "./hacker-news";
 
-type AcceptedHackerNewsStory = {
-  story: HackerNewsStory;
-  articlePreview: ArticlePreview;
-  sourceUrl: string;
+type SourceAdapter = {
+  type: GeneratedPostSourceType;
+  label: string;
+  fetchCandidates: (
+    context: SourceAdapterContext,
+  ) => AsyncGenerator<SourceCandidate>;
 };
 
-export async function generateHackerNewsPost(
+type SourceAdapterContext = {
+  preferredTopics: GeneratedPostTopic[];
+  usedSourceIds: Set<string>;
+  usedSourceUrls: Set<string>;
+};
+
+const sourceAdapters: SourceAdapter[] = [
+  {
+    type: "hackernews",
+    label: "Hacker News",
+    fetchCandidates: ({ usedSourceIds, usedSourceUrls }) =>
+      fetchHackerNewsCandidates(usedSourceIds, usedSourceUrls),
+  },
+  {
+    type: "arxiv",
+    label: "arXiv",
+    fetchCandidates: ({ preferredTopics, usedSourceIds }) =>
+      fetchArxivCandidates(preferredTopics, usedSourceIds),
+  },
+];
+
+const sourcePostIdPrefixes: Record<GeneratedPostSourceType, string> = {
+  hackernews: "hn",
+  arxiv: "arxiv",
+};
+
+export async function generatePost(
   preferredTopics: GeneratedPostTopic[] = [],
 ): Promise<GeneratedPostIndexItem> {
   const index = await readPostIndex();
-  const consumedItems = await readConsumedHackerNewsItems();
-  let fallbackStory: AcceptedHackerNewsStory | undefined;
-  const usedItemIds = new Set([
-    ...index.map((post) => post.hnItemId),
-    ...consumedItems.map((item) => item.hnItemId),
-  ]);
-  const usedSourceUrls = new Set(
-    [
-      ...index.map((post) => canonicalizeSourceUrl(post.sourceUrl)),
-      ...consumedItems.map((item) => item.sourceUrl),
-    ].filter((sourceUrl): sourceUrl is string => Boolean(sourceUrl)),
+  const consumedItems = await readConsumedSourceItems();
+  const usedSourceUrls = readUsedSourceUrls(index, consumedItems);
+
+  for (const adapter of orderSourceAdapters(index)) {
+    const post = await generatePostFromSource({
+      adapter,
+      preferredTopics,
+      index,
+      consumedItems,
+      usedSourceUrls,
+    });
+
+    if (post) {
+      return post;
+    }
+  }
+
+  throw new Error(
+    "No informative unused source item was available from Hacker News or arXiv.",
   );
+}
 
-  for await (const { story, articlePreview } of fetchUnusedHackerNewsStories(
-    usedItemIds,
+async function generatePostFromSource({
+  adapter,
+  preferredTopics,
+  index,
+  consumedItems,
+  usedSourceUrls,
+}: {
+  adapter: SourceAdapter;
+  preferredTopics: GeneratedPostTopic[];
+  index: GeneratedPostIndexItem[];
+  consumedItems: ConsumedSourceItem[];
+  usedSourceUrls: Set<string>;
+}): Promise<GeneratedPostIndexItem | undefined> {
+  let fallbackCandidate: SourceCandidate | undefined;
+  const usedSourceIds = readUsedSourceIds(adapter.type, index, consumedItems);
+
+  for await (const candidate of adapter.fetchCandidates({
+    preferredTopics,
+    usedSourceIds,
     usedSourceUrls,
-  )) {
-    const sourceUrl =
-      canonicalizeSourceUrl(story.url) ??
-      `https://news.ycombinator.com/item?id=${story.id}`;
+  })) {
+    const primaryUrl = canonicalizeSourceUrl(candidate.primaryUrl);
 
-    if (!articlePreview.text) {
-      await markConsumedHackerNewsItem({
-        hnItemId: story.id,
-        sourceUrl,
-        status: "no_article_text",
-      });
+    if (primaryUrl && usedSourceUrls.has(primaryUrl)) {
       continue;
     }
 
-    const sourceQuality = await evaluateSourceQuality(
-      story,
-      articlePreview,
-      preferredTopics,
-    );
+    if (!candidate.contentText) {
+      await markCandidateConsumed(candidate, "no_source_text");
+      continue;
+    }
+
+    const sourceQuality = await evaluateSourceQuality(candidate, preferredTopics);
 
     if (!sourceQuality.accepted) {
-      await markConsumedHackerNewsItem({
-        hnItemId: story.id,
-        sourceUrl,
-        status: "rejected_quality",
-      });
+      await markCandidateConsumed(candidate, "rejected_quality");
       continue;
     }
-
-    const acceptedStory = { story, articlePreview, sourceUrl };
 
     if (
       preferredTopics.length === 0 ||
       sourceQuality.matchedPreferredTopics.length > 0
     ) {
-      return saveAcceptedHackerNewsPost(acceptedStory, preferredTopics);
+      return saveAcceptedSourcePost(candidate, preferredTopics);
     }
 
-    fallbackStory ??= acceptedStory;
+    fallbackCandidate ??= candidate;
   }
 
-  if (fallbackStory) {
-    return saveAcceptedHackerNewsPost(fallbackStory, preferredTopics);
+  if (fallbackCandidate) {
+    return saveAcceptedSourcePost(fallbackCandidate, preferredTopics);
   }
 
-  throw new Error("No informative unused Hacker News story was available.");
+  return undefined;
 }
 
-async function saveAcceptedHackerNewsPost(
-  { story, articlePreview, sourceUrl }: AcceptedHackerNewsStory,
+async function saveAcceptedSourcePost(
+  candidate: SourceCandidate,
   preferredTopics: GeneratedPostTopic[],
 ): Promise<GeneratedPostIndexItem> {
-  const id = `hn-${story.id}`;
-  const generatedCopy = await generatePostCopy(
-    story,
-    articlePreview,
-    preferredTopics,
-  );
+  const id = createGeneratedPostId(candidate);
+  const generatedCopy = await generatePostCopy(candidate, preferredTopics);
   const image = await generatePostImage(generatedCopy.imagePrompt);
   const imagePath = generatedPostImagePublicPath(id);
   const models = getAzureModelNames();
@@ -117,15 +158,18 @@ async function saveAcceptedHackerNewsPost(
   const post: GeneratedPost = {
     id,
     source: {
-      type: "hackernews",
-      hnItemId: story.id,
-      hnUrl: `https://news.ycombinator.com/item?id=${story.id}`,
-      sourceUrl,
-      sourceTitle: story.title,
-      sourceBy: story.by,
-      sourceScore: story.score ?? 0,
-      sourceComments: story.descendants ?? 0,
-      sourceTime: new Date(story.time * 1000).toISOString(),
+      type: candidate.type,
+      sourceId: candidate.sourceId,
+      sourceLabel: candidate.sourceLabel,
+      primaryUrl: candidate.primaryUrl,
+      primaryLabel: candidate.primaryLabel,
+      secondaryUrl: candidate.secondaryUrl,
+      secondaryLabel: candidate.secondaryLabel,
+      sourceTitle: candidate.sourceTitle,
+      sourceBy: candidate.sourceBy,
+      publishedAt: candidate.publishedAt,
+      score: candidate.score,
+      comments: candidate.comments,
     },
     generated: {
       ...generatedCopy,
@@ -139,11 +183,7 @@ async function saveAcceptedHackerNewsPost(
   };
 
   await saveGeneratedPost(post);
-  await markConsumedHackerNewsItem({
-    hnItemId: story.id,
-    sourceUrl,
-    status: "generated",
-  });
+  await markCandidateConsumed(candidate, "generated");
 
   return {
     id: post.id,
@@ -153,12 +193,95 @@ async function saveAcceptedHackerNewsPost(
     imageAlt: post.generated.imageAlt,
     createdAt: post.meta.createdAt,
     sourceType: post.source.type,
-    hnItemId: post.source.hnItemId,
-    hnUrl: post.source.hnUrl,
-    sourceUrl: post.source.sourceUrl,
-    sourceScore: post.source.sourceScore,
-    sourceComments: post.source.sourceComments,
+    sourceId: post.source.sourceId,
+    sourceLabel: post.source.sourceLabel,
+    primaryUrl: post.source.primaryUrl,
+    primaryLabel: post.source.primaryLabel,
+    secondaryUrl: post.source.secondaryUrl,
+    secondaryLabel: post.source.secondaryLabel,
+    sourceTitle: post.source.sourceTitle,
+    sourceBy: post.source.sourceBy,
+    publishedAt: post.source.publishedAt,
+    score: post.source.score,
+    comments: post.source.comments,
     contentModel: post.meta.contentModel,
     topics: post.generated.topics,
   };
+}
+
+function orderSourceAdapters(index: GeneratedPostIndexItem[]): SourceAdapter[] {
+  const latestSourcePositions = new Map<GeneratedPostSourceType, number>();
+
+  index.forEach((post, position) => {
+    if (!latestSourcePositions.has(post.sourceType)) {
+      latestSourcePositions.set(post.sourceType, position);
+    }
+  });
+
+  return [...sourceAdapters].sort((left, right) => {
+    const leftPosition =
+      latestSourcePositions.get(left.type) ?? Number.POSITIVE_INFINITY;
+    const rightPosition =
+      latestSourcePositions.get(right.type) ?? Number.POSITIVE_INFINITY;
+
+    if (leftPosition === rightPosition) {
+      return 0;
+    }
+
+    return rightPosition - leftPosition;
+  });
+}
+
+function readUsedSourceIds(
+  sourceType: GeneratedPostSourceType,
+  index: GeneratedPostIndexItem[],
+  consumedItems: ConsumedSourceItem[],
+): Set<string> {
+  return new Set([
+    ...index
+      .filter((post) => post.sourceType === sourceType)
+      .map((post) => post.sourceId),
+    ...consumedItems
+      .filter((item) => item.sourceType === sourceType)
+      .map((item) => item.sourceId),
+  ]);
+}
+
+function readUsedSourceUrls(
+  index: GeneratedPostIndexItem[],
+  consumedItems: ConsumedSourceItem[],
+): Set<string> {
+  return new Set(
+    [
+      ...index.map((post) => canonicalizeSourceUrl(post.primaryUrl)),
+      ...consumedItems.map((item) => canonicalizeSourceUrl(item.sourceUrl)),
+    ].filter((sourceUrl): sourceUrl is string => Boolean(sourceUrl)),
+  );
+}
+
+async function markCandidateConsumed(
+  candidate: SourceCandidate,
+  status: ConsumedSourceItemStatus,
+): Promise<void> {
+  await markConsumedSourceItem({
+    sourceType: candidate.type,
+    sourceId: candidate.sourceId,
+    sourceUrl: canonicalizeSourceUrl(candidate.primaryUrl) ?? candidate.primaryUrl,
+    status,
+  });
+}
+
+function createGeneratedPostId(candidate: SourceCandidate): string {
+  return `${sourcePostIdPrefixes[candidate.type]}-${sanitizeSourceId(
+    candidate.sourceId,
+  )}`;
+}
+
+function sanitizeSourceId(sourceId: string): string {
+  return (
+    sourceId
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "source"
+  );
 }

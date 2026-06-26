@@ -59,7 +59,7 @@ export default async function PostPage({ params }: PostPageProps) {
           <div className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--app-muted)]">
             <span>Next Dispatch</span>
             <span>·</span>
-            <span>Hacker News source</span>
+            <span>{post.source.sourceLabel} source</span>
             {post.generated.topics.map((topic) => (
               <span
                 key={topic}
@@ -96,26 +96,34 @@ export default async function PostPage({ params }: PostPageProps) {
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <a
                 className="rounded-[18px] border border-[var(--app-line)] p-4 transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-                href={post.source.sourceUrl}
+                href={post.source.primaryUrl}
                 rel="noreferrer"
                 target="_blank"
               >
-                <span className="block text-sm font-bold">Original article</span>
+                <span className="block text-sm font-bold">
+                  {post.source.primaryLabel}
+                </span>
                 <span className="mt-1 block truncate text-sm text-[var(--app-muted)]">
                   {post.source.sourceTitle}
                 </span>
               </a>
-              <a
-                className="rounded-[18px] border border-[var(--app-line)] p-4 transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-                href={post.source.hnUrl}
-                rel="noreferrer"
-                target="_blank"
-              >
-                <span className="block text-sm font-bold">HN discussion</span>
-                <span className="mt-1 block text-sm text-[var(--app-muted)]">
-                  Submitted by {post.source.sourceBy}
-                </span>
-              </a>
+              {post.source.secondaryUrl ? (
+                <a
+                  className="rounded-[18px] border border-[var(--app-line)] p-4 transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
+                  href={post.source.secondaryUrl}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  <span className="block text-sm font-bold">
+                    {post.source.secondaryLabel ?? "Reference"}
+                  </span>
+                  <span className="mt-1 block text-sm text-[var(--app-muted)]">
+                    {post.source.type === "hackernews"
+                      ? `Submitted by ${post.source.sourceBy}`
+                      : post.source.sourceBy}
+                  </span>
+                </a>
+              ) : null}
             </div>
           </section>
         </div>

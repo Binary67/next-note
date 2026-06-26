@@ -6,8 +6,8 @@ import {
   type GeneratedPostTopic,
   type PostCommentCitation,
   type PostCommentMessage,
+  type SourceCandidate,
 } from "./generated-post-types";
-import type { ArticlePreview, HackerNewsStory } from "./hacker-news";
 
 type GeneratedCopy = {
   title: string;
@@ -43,8 +43,7 @@ export function getAzureModelNames(): { contentModel: string; imageModel: string
 }
 
 export async function generatePostCopy(
-  story: HackerNewsStory,
-  articlePreview: ArticlePreview,
+  source: SourceCandidate,
   preferredTopics: GeneratedPostTopic[] = [],
 ): Promise<GeneratedCopy> {
   const env = loadAzureEnv();
@@ -54,9 +53,9 @@ export async function generatePostCopy(
     body: JSON.stringify({
       model: env.chatDeployment,
       instructions:
-        "You write self-contained technology briefings for a feed. Use only the supplied source facts and article text. Do not invent names, numbers, claims, quotes, or outcomes. Do not tell readers to open the source for details. Summarize and explain the important information without reproducing long source passages.",
+        "You write reader-ready discovery briefings for a feed. Use only the supplied source facts and source text. Do not invent names, numbers, claims, quotes, or outcomes. Do not reproduce long source passages. If the source is an arXiv paper, the source text is only the abstract: do not imply that you read the full paper, and prefer wording like proposes, explores, reports, or suggests instead of proves.",
       input: JSON.stringify({
-        task: "Create a comprehensive, reader-ready briefing from this Hacker News source.",
+        task: "Create a reader-ready feed briefing from this source.",
         preferredTopics,
         preferenceGuidance:
           preferredTopics.length > 0
@@ -65,25 +64,14 @@ export async function generatePostCopy(
         outputShape: {
           title: "Feed title, max 80 characters",
           description: "Feed description, max 180 characters",
-          body: "Self-contained briefing, 5 to 7 short paragraphs. Explain what happened, key details, why it matters, and any caveats or unknowns.",
+          body: "Self-contained briefing, 4 to 7 short paragraphs. Explain the main idea, key details available from the source, why it may matter, and any caveats or unknowns.",
           imagePrompt:
             "Editorial image prompt for an AI image model, no text or logos",
           imageAlt: "Accessible alt text for the generated image",
           topics:
             "One to three topics selected from: AI, Technology, Programming, Security, Startups, Science, Business",
         },
-        source: {
-          hackerNewsTitle: story.title,
-          hackerNewsUrl: `https://news.ycombinator.com/item?id=${story.id}`,
-          sourceUrl: story.url,
-          submittedBy: story.by,
-          score: story.score ?? 0,
-          comments: story.descendants ?? 0,
-          articleTitle: articlePreview.title,
-          articleDescription: articlePreview.description,
-          articleText: truncateSourceText(articlePreview.text, 24000),
-          hackerNewsText: story.text,
-        },
+        source: buildSourceInput(source, source.type === "arxiv" ? 10000 : 24000),
       }),
       text: {
         format: {
@@ -140,8 +128,7 @@ export async function generatePostCopy(
 }
 
 export async function evaluateSourceQuality(
-  story: HackerNewsStory,
-  articlePreview: ArticlePreview,
+  source: SourceCandidate,
   preferredTopics: GeneratedPostTopic[] = [],
 ): Promise<SourceQuality> {
   const env = loadAzureEnv();
@@ -151,28 +138,17 @@ export async function evaluateSourceQuality(
     body: JSON.stringify({
       model: env.chatDeployment,
       instructions:
-        "You are a strict source quality filter for a technology reading feed. Accept only sources with enough concrete, informative material to teach a reader something useful inside the app. Reject clickbait, advertisements, job posts, pure product marketing, meme posts, thin metadata, pages that mainly ask the reader to click elsewhere, and sources with too little readable article text.",
+        "You are a strict source quality filter for a technology and research reading feed. Accept only sources with enough concrete, informative material to teach a reader something useful inside the app. Reject clickbait, advertisements, job posts, pure product marketing, meme posts, thin metadata, pages that mainly ask the reader to click elsewhere, and sources with too little source text. arXiv abstracts may be accepted when the abstract clearly states the problem, approach, and contribution.",
       input: JSON.stringify({
-        task: "Decide whether this Hacker News source should be turned into a comprehensive feed post.",
+        task: "Decide whether this source should be turned into a feed post.",
         preferredTopics,
         acceptanceGuidance: [
-          "Accept technical news, engineering writeups, research, policy or business analysis, and substantive product updates.",
+          "Accept technical news, engineering writeups, research abstracts, policy or business analysis, and substantive product updates.",
           "Reject sources that cannot support a self-contained briefing without speculation.",
-          "Be strict when the readable article text is missing or mostly boilerplate.",
+          "Be strict when the readable source text is missing or mostly boilerplate.",
           "If preferred topics are provided, identify which of them the source meaningfully matches. Do not reject an otherwise informative source only because it does not match a preference.",
         ],
-        source: {
-          hackerNewsTitle: story.title,
-          hackerNewsUrl: `https://news.ycombinator.com/item?id=${story.id}`,
-          sourceUrl: story.url,
-          submittedBy: story.by,
-          score: story.score ?? 0,
-          comments: story.descendants ?? 0,
-          articleTitle: articlePreview.title,
-          articleDescription: articlePreview.description,
-          articleText: truncateSourceText(articlePreview.text, 8000),
-          hackerNewsText: story.text,
-        },
+        source: buildSourceInput(source, 8000),
       }),
       text: {
         format: {
@@ -252,9 +228,10 @@ export async function generatePostCommentReply(
           description: post.generated.description,
           body: truncateSourceText(post.generated.body, 16000),
           topics: post.generated.topics,
+          sourceLabel: post.source.sourceLabel,
           sourceTitle: post.source.sourceTitle,
-          sourceUrl: post.source.sourceUrl,
-          discussionUrl: post.source.hnUrl,
+          sourceUrl: post.source.primaryUrl,
+          secondaryUrl: post.source.secondaryUrl,
         },
         discussion: messages.map((message) => ({
           role: message.role,
@@ -285,6 +262,26 @@ export async function generatePostCommentReply(
   return {
     body: content,
     citations: output.citations,
+  };
+}
+
+function buildSourceInput(source: SourceCandidate, maxTextLength: number) {
+  return {
+    sourceType: source.type,
+    sourceLabel: source.sourceLabel,
+    sourceId: source.sourceId,
+    primaryUrl: source.primaryUrl,
+    secondaryUrl: source.secondaryUrl,
+    sourceTitle: source.sourceTitle,
+    sourceBy: source.sourceBy,
+    publishedAt: source.publishedAt,
+    score: source.score,
+    comments: source.comments,
+    contentKind: source.contentKind,
+    contentTitle: source.contentTitle,
+    contentDescription: source.contentDescription,
+    contentText: truncateSourceText(source.contentText, maxTextLength),
+    categories: source.categories ?? [],
   };
 }
 

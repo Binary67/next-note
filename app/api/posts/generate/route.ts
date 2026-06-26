@@ -1,4 +1,4 @@
-import { generateHackerNewsPost } from "@/lib/generated-post-generator";
+import { generatePost } from "@/lib/generated-post-generator";
 import {
   generatedPostTopics,
   type GeneratedPostTopic,
@@ -8,7 +8,7 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
-    const post = await generateHackerNewsPost(await readPreferredTopics(request));
+    const post = await generatePost(await readPreferredTopics(request));
 
     return Response.json({ post });
   } catch (error) {
