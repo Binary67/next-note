@@ -130,21 +130,21 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[var(--app-bg)] text-[var(--app-text)]">
-      <div className="mx-auto flex min-h-screen w-full max-w-[1240px] lg:px-4">
+      <div className="mx-auto flex min-h-screen w-full max-w-[1360px] lg:px-5 xl:px-6">
         <DesktopSidebar
           isGenerating={isGenerating}
           onGenerate={handleGenerate}
           onSelect={setPanelMessage}
         />
 
-        <section className="min-w-0 flex-1 border-x border-[var(--app-line)] bg-[var(--app-surface)] lg:max-w-[640px]">
+        <section className="min-w-0 flex-1 bg-[var(--app-surface)] shadow-[0_0_0_1px_var(--app-line-soft)] lg:max-w-[720px]">
           <MobileHeader
             onMenu={() => setPanelMessage("Mobile menu opened")}
             onProfile={() => setPanelMessage("Profile preview opened")}
           />
           <FeedTabs activeTab={activeTab} onChange={setActiveTab} />
 
-          <div className="divide-y divide-[var(--app-line)] pb-28 lg:pb-8">
+          <div className="pb-28 lg:pb-8">
             {visiblePosts.map((post) => (
               <PostCard
                 key={post.id}
@@ -175,7 +175,7 @@ export default function Home() {
       </div>
 
       <button
-        className="fixed bottom-24 right-5 z-30 flex size-14 items-center justify-center rounded-full bg-[var(--app-blue)] text-white shadow-[0_16px_40px_rgba(0,102,204,0.3)] transition hover:bg-[#0056ad] disabled:opacity-50 lg:hidden"
+        className="fixed bottom-24 right-5 z-30 flex size-14 items-center justify-center rounded-full bg-[var(--app-blue)] text-white shadow-[0_16px_34px_rgba(0,113,227,0.28)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50 lg:hidden"
         type="button"
         aria-label="Generate post"
         disabled={isGenerating}
@@ -201,25 +201,25 @@ function MobileHeader({
   onProfile: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-40 flex h-[68px] items-center justify-between border-b border-[var(--app-line)] bg-[rgba(255,255,255,0.94)] px-5 backdrop-blur-xl lg:hidden">
+    <header className="app-glass sticky top-0 z-40 flex h-[68px] items-center justify-between border-b border-[var(--app-line-soft)] px-5 lg:hidden">
       <button
-        className="flex size-11 items-center justify-center rounded-full text-[var(--app-text)] transition hover:bg-[var(--app-bg)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.16)]"
+        className="flex size-11 items-center justify-center rounded-full text-[var(--app-text)] transition hover:bg-white focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)]"
         type="button"
         aria-label="Open menu"
         onClick={onMenu}
       >
         <MenuIcon className="size-6" />
       </button>
-      <h1 className="text-[1.35rem] font-bold text-[var(--app-blue)]">
+      <h1 className="text-[1.28rem] font-semibold text-[var(--app-blue)]">
         AIGen
       </h1>
       <button
-        className="flex size-11 items-center justify-center rounded-full focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.16)]"
+        className="flex size-11 items-center justify-center rounded-full focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)]"
         type="button"
         aria-label="Open profile"
         onClick={onProfile}
       >
-        <span className="flex size-9 items-center justify-center rounded-full bg-[var(--app-text)] text-sm font-semibold text-white ring-2 ring-[rgba(0,102,204,0.2)]">
+        <span className="flex size-9 items-center justify-center rounded-full bg-[var(--app-text)] text-sm font-semibold text-white ring-1 ring-black/5">
           F
         </span>
       </button>
@@ -235,26 +235,21 @@ function FeedTabs({
   onChange: (tab: FeedTab) => void;
 }) {
   return (
-    <div className="sticky top-[68px] z-30 border-b border-[var(--app-line)] bg-[rgba(255,255,255,0.94)] backdrop-blur-xl lg:top-0">
-      <div className="grid h-14 grid-cols-3 px-3">
+    <div className="app-glass sticky top-[68px] z-30 border-b border-[var(--app-line-soft)] px-4 py-3 lg:top-0 lg:px-8">
+      <div className="grid h-10 grid-cols-3 rounded-full bg-[var(--app-bg)] p-1 ring-1 ring-[var(--app-line-soft)]">
         {tabs.map((tab) => (
           <button
             key={tab}
-            className="relative text-sm font-semibold text-[var(--app-muted)] transition hover:text-[var(--app-text)] focus:outline-none focus:ring-4 focus:ring-inset focus:ring-[rgba(0,102,204,0.12)]"
+            className={`rounded-full text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-inset focus:ring-[rgba(0,113,227,0.12)] ${
+              activeTab === tab
+                ? "bg-white text-[var(--app-text)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+                : "text-[var(--app-muted)] hover:text-[var(--app-text)]"
+            }`}
             type="button"
             aria-pressed={activeTab === tab}
             onClick={() => onChange(tab)}
           >
-            <span
-              className={
-                activeTab === tab ? "text-[var(--app-text)]" : undefined
-              }
-            >
-              {tab}
-            </span>
-            {activeTab === tab ? (
-              <span className="absolute inset-x-8 bottom-0 h-1 rounded-full bg-[var(--app-blue)]" />
-            ) : null}
+            {tab}
           </button>
         ))}
       </div>
@@ -272,27 +267,32 @@ function DesktopSidebar({
   onSelect: (message: string) => void;
 }) {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col justify-between py-6 pr-5 lg:flex">
+    <aside className="sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col justify-between py-7 pr-5 lg:flex xl:w-[252px]">
       <div>
-        <div className="mb-8 px-4 text-2xl font-bold text-[var(--app-blue)]">
+        <div className="mb-8 px-3 text-[1.45rem] font-semibold text-[var(--app-blue)]">
           AIGen
         </div>
-        <nav className="space-y-1" aria-label="Primary navigation">
+        <nav className="space-y-1.5" aria-label="Primary navigation">
           {navItems.map((item, index) => {
             const Icon = item.icon;
+            const isActive = index === 0;
 
             return (
               <button
                 key={item.label}
-                className="flex h-12 w-full items-center gap-4 rounded-full px-4 text-left text-[0.98rem] font-semibold transition hover:bg-white focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.14)]"
+                className={`flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-[0.95rem] font-medium transition focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)] ${
+                  isActive
+                    ? "bg-white text-[var(--app-text)] shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+                    : "text-[var(--app-muted-strong)] hover:bg-white/70 hover:text-[var(--app-text)]"
+                }`}
                 type="button"
                 onClick={() => onSelect(`${item.label} selected`)}
               >
                 <Icon
                   className={`size-5 ${
-                    index === 0
+                    isActive
                       ? "text-[var(--app-blue)]"
-                      : "text-[var(--app-text)]"
+                      : "text-[var(--app-muted)]"
                   }`}
                 />
                 {item.label}
@@ -301,7 +301,7 @@ function DesktopSidebar({
           })}
         </nav>
         <button
-          className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-bold text-white transition hover:bg-[#0056ad] disabled:opacity-50"
+          className="mt-7 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
           type="button"
           disabled={isGenerating}
           onClick={onGenerate}
@@ -312,15 +312,15 @@ function DesktopSidebar({
       </div>
 
       <button
-        className="flex items-center gap-3 rounded-full p-3 text-left transition hover:bg-white focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.14)]"
+        className="flex items-center gap-3 rounded-2xl p-3 text-left transition hover:bg-white/70 focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)]"
         type="button"
         onClick={() => onSelect("Profile preview opened")}
       >
-        <span className="flex size-11 items-center justify-center rounded-full bg-[var(--app-text)] text-sm font-bold text-white">
+        <span className="flex size-11 items-center justify-center rounded-full bg-[var(--app-text)] text-sm font-semibold text-white">
           F
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-sm font-bold">Frank</span>
+          <span className="block truncate text-sm font-semibold">Frank</span>
           <span className="block truncate text-sm text-[var(--app-muted)]">
             @creator
           </span>
@@ -342,47 +342,54 @@ function RightRail({
   onSelect: (message: string) => void;
 }) {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[340px] shrink-0 space-y-4 overflow-y-auto py-6 pl-5 xl:block">
-      <section className="rounded-[24px] bg-[var(--app-surface)] p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold">Generation</h2>
-          <span className="text-sm font-bold text-[var(--app-blue)]">
-            {postCount}
-          </span>
-        </div>
-        <button
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] text-sm font-bold text-white transition hover:bg-[#0056ad] disabled:opacity-50"
-          type="button"
-          disabled={isGenerating}
-          onClick={onGenerate}
-        >
-          <SparkIcon className="size-4" />
-          {isGenerating ? "Generating" : "Generate from HN"}
-        </button>
-      </section>
+    <aside className="sticky top-0 hidden h-screen w-[320px] shrink-0 overflow-y-auto py-7 pl-5 xl:block">
+      <div className="app-glass overflow-hidden rounded-[22px] border border-white/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+        <section className="p-5">
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold">Generation</h2>
+              <p className="mt-1 text-sm leading-5 text-[var(--app-muted)]">
+                Hacker News source feed
+              </p>
+            </div>
+            <span className="rounded-full bg-[var(--app-blue-soft)] px-2.5 py-1 text-sm font-semibold text-[var(--app-blue)]">
+              {postCount}
+            </span>
+          </div>
+          <button
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
+            type="button"
+            disabled={isGenerating}
+            onClick={onGenerate}
+          >
+            <SparkIcon className="size-4" />
+            {isGenerating ? "Generating" : "Generate from HN"}
+          </button>
+        </section>
 
-      <section className="rounded-[24px] bg-[var(--app-surface)] p-5">
-        <h2 className="mb-4 text-lg font-bold">Source</h2>
-        <div className="space-y-3">
-          <SourceRow label="Feed" value="Top stories" />
-          <SourceRow label="Storage" value="Local JSON" />
-          <SourceRow label="Images" value="Saved PNGs" />
-        </div>
-      </section>
+        <section className="border-t border-[var(--app-line-soft)] p-5">
+          <h2 className="mb-4 text-base font-semibold">Source</h2>
+          <div className="space-y-3.5">
+            <SourceRow label="Feed" value="Top stories" />
+            <SourceRow label="Storage" value="Local JSON" />
+            <SourceRow label="Images" value="Saved PNGs" />
+          </div>
+        </section>
 
-      <section className="rounded-[24px] bg-[var(--app-surface)] p-5">
-        <h2 className="mb-1 text-lg font-bold">Review</h2>
-        <p className="mb-4 text-sm leading-6 text-[var(--app-muted)]">
-          Each post keeps its Hacker News discussion and original source links.
-        </p>
-        <button
-          className="flex h-11 w-full items-center justify-center rounded-full border border-[var(--app-line)] text-sm font-bold transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-          type="button"
-          onClick={() => onSelect("Review queue opened")}
-        >
-          Open review
-        </button>
-      </section>
+        <section className="border-t border-[var(--app-line-soft)] p-5">
+          <h2 className="text-base font-semibold">Review</h2>
+          <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
+            Posts keep their original article and Hacker News discussion links.
+          </p>
+          <button
+            className="mt-4 flex h-10 w-full items-center justify-center rounded-full border border-[var(--app-line)] bg-white/55 text-sm font-semibold transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)]"
+            type="button"
+            onClick={() => onSelect("Review queue opened")}
+          >
+            Open review
+          </button>
+        </section>
+      </div>
     </aside>
   );
 }
@@ -391,7 +398,9 @@ function SourceRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-4">
       <span className="text-sm text-[var(--app-muted)]">{label}</span>
-      <span className="text-sm font-bold">{value}</span>
+      <span className="text-sm font-semibold text-[var(--app-text)]">
+        {value}
+      </span>
     </div>
   );
 }
@@ -407,103 +416,135 @@ function PostCard({
   onToggle: (postId: string, key: keyof InteractionState) => void;
   onMore: () => void;
 }) {
-  const likes = Math.max(0, Math.round(post.sourceScore / 2)) + (interactions.liked ? 1 : 0);
+  const likes =
+    Math.max(0, Math.round(post.sourceScore / 2)) +
+    (interactions.liked ? 1 : 0);
   const comments = post.sourceComments + (interactions.commented ? 1 : 0);
-  const reposts = Math.max(0, Math.round(post.sourceComments / 5)) + (interactions.reposted ? 1 : 0);
+  const reposts =
+    Math.max(0, Math.round(post.sourceComments / 5)) +
+    (interactions.reposted ? 1 : 0);
 
   return (
-    <article className="flex gap-3 px-4 py-5 sm:px-5">
-      <Avatar initials="HN" />
-      <div className="min-w-0 flex-1">
-        <div className="mb-4 flex items-start justify-between gap-3">
+    <article className="feed-enter border-b border-[var(--app-line-soft)] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar initials="HN" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-bold leading-5">@HackerNewsAI</span>
+              <span className="font-semibold leading-5">@HackerNewsAI</span>
               <span className="text-sm text-[var(--app-muted)]">
                 {formatRelativeTime(post.createdAt)}
               </span>
             </div>
-            <div className="mt-1 text-sm text-[var(--app-muted)]">
-              {formatCount(post.sourceScore)} points ·{" "}
-              {formatCount(post.sourceComments)} comments
+            <div className="mt-1 truncate text-sm text-[var(--app-muted)]">
+              Generated from Hacker News
             </div>
           </div>
-          <button
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--app-muted)] transition hover:bg-[var(--app-bg)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-            type="button"
-            aria-label={`Open options for ${post.title}`}
-            onClick={onMore}
-          >
-            <MoreIcon className="size-5" />
-          </button>
         </div>
-
-        <Link
-          className="block rounded-[20px] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.14)]"
-          href={`/posts/${post.id}`}
+        <button
+          className="flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--app-muted)] transition hover:bg-[var(--app-bg)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)]"
+          type="button"
+          aria-label={`Open options for ${post.title}`}
+          onClick={onMore}
         >
-          <div className="relative aspect-[4/3] overflow-hidden rounded-[18px] border border-[var(--app-line)] bg-[var(--app-bg)]">
-            <Image
-              src={post.imagePath}
-              alt={post.imageAlt}
-              fill
-              sizes="(min-width: 1024px) 560px, calc(100vw - 88px)"
-              className="object-cover"
-              priority={false}
-            />
-          </div>
+          <MoreIcon className="size-5" />
+        </button>
+      </div>
 
-          <h2 className="mt-4 text-[1.32rem] font-bold leading-7 tracking-[0] text-[var(--app-text)]">
-            {post.title}
-          </h2>
-          <p className="mt-2 max-w-[31rem] text-[1rem] leading-7 text-[var(--app-muted)] sm:text-[1.05rem]">
-            {post.description}
-          </p>
-        </Link>
+      <Link
+        className="group block rounded-[24px] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)]"
+        href={`/posts/${post.id}`}
+      >
+        <div className="relative aspect-[4/3] overflow-hidden rounded-[22px] bg-[var(--app-bg)] shadow-[0_0_0_1px_var(--app-line-soft)]">
+          <Image
+            src={post.imagePath}
+            alt={post.imageAlt}
+            fill
+            sizes="(min-width: 1024px) 656px, calc(100vw - 32px)"
+            className="object-cover transition duration-700 group-hover:scale-[1.015]"
+            priority={false}
+          />
+        </div>
 
-        <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[rgba(0,102,204,0.14)] bg-[rgba(0,102,204,0.08)] px-3 py-1 text-sm font-bold text-[var(--app-blue)]">
+        <h2 className="mt-5 text-[1.45rem] font-semibold leading-8 tracking-[0] text-[var(--app-text)] sm:text-[1.55rem]">
+          {post.title}
+        </h2>
+        <p className="mt-2 max-w-[38rem] text-[1rem] leading-7 text-[var(--app-muted)] sm:text-[1.05rem]">
+          {post.description}
+        </p>
+      </Link>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(0,113,227,0.12)] bg-[var(--app-blue-soft)] px-3 py-1 text-sm font-semibold text-[var(--app-blue)]">
           <SparkIcon className="size-4" />
-          {post.contentModel}
-        </div>
+          Generated by {post.contentModel}
+        </span>
+        <span className="rounded-full bg-[var(--app-bg)] px-3 py-1 text-sm font-medium text-[var(--app-muted-strong)]">
+          {formatCount(post.sourceScore)} HN points
+        </span>
+        <span className="rounded-full bg-[var(--app-bg)] px-3 py-1 text-sm font-medium text-[var(--app-muted-strong)]">
+          {formatCount(post.sourceComments)} comments
+        </span>
+        <SourceLink href={post.sourceUrl}>Original</SourceLink>
+        <SourceLink href={post.hnUrl}>Discussion</SourceLink>
+      </div>
 
-        <div className="mt-4 grid grid-cols-4 border-t border-[var(--app-line)] pt-3 text-[var(--app-muted)]">
-          <ActionButton
-            label="Like"
-            active={Boolean(interactions.liked)}
-            count={formatCount(likes)}
-            onClick={() => onToggle(post.id, "liked")}
-          >
-            <HeartIcon className="size-5" filled={Boolean(interactions.liked)} />
-          </ActionButton>
-          <ActionButton
-            label="Comment"
-            active={Boolean(interactions.commented)}
-            count={formatCount(comments)}
-            onClick={() => onToggle(post.id, "commented")}
-          >
-            <CommentIcon className="size-5" />
-          </ActionButton>
-          <ActionButton
-            label="Repost"
-            active={Boolean(interactions.reposted)}
-            count={formatCount(reposts)}
-            onClick={() => onToggle(post.id, "reposted")}
-          >
-            <RepeatIcon className="size-5" />
-          </ActionButton>
-          <ActionButton
-            label="Bookmark"
-            active={Boolean(interactions.bookmarked)}
-            onClick={() => onToggle(post.id, "bookmarked")}
-          >
-            <BookmarkIcon
-              className="size-5"
-              filled={Boolean(interactions.bookmarked)}
-            />
-          </ActionButton>
-        </div>
+      <div className="mt-5 flex items-center justify-between border-t border-[var(--app-line-soft)] pt-3 text-[var(--app-muted)]">
+        <ActionButton
+          label="Like"
+          active={Boolean(interactions.liked)}
+          count={formatCount(likes)}
+          onClick={() => onToggle(post.id, "liked")}
+        >
+          <HeartIcon className="size-5" filled={Boolean(interactions.liked)} />
+        </ActionButton>
+        <ActionButton
+          label="Comment"
+          active={Boolean(interactions.commented)}
+          count={formatCount(comments)}
+          onClick={() => onToggle(post.id, "commented")}
+        >
+          <CommentIcon className="size-5" />
+        </ActionButton>
+        <ActionButton
+          label="Repost"
+          active={Boolean(interactions.reposted)}
+          count={formatCount(reposts)}
+          onClick={() => onToggle(post.id, "reposted")}
+        >
+          <RepeatIcon className="size-5" />
+        </ActionButton>
+        <ActionButton
+          label="Bookmark"
+          active={Boolean(interactions.bookmarked)}
+          onClick={() => onToggle(post.id, "bookmarked")}
+        >
+          <BookmarkIcon
+            className="size-5"
+            filled={Boolean(interactions.bookmarked)}
+          />
+        </ActionButton>
       </div>
     </article>
+  );
+}
+
+function SourceLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <a
+      className="rounded-full bg-[var(--app-bg)] px-3 py-1 text-sm font-medium text-[var(--app-blue)] transition hover:bg-[var(--app-blue-soft)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)]"
+      href={href}
+      rel="noreferrer"
+      target="_blank"
+    >
+      {children}
+    </a>
   );
 }
 
@@ -525,11 +566,11 @@ function EmptyFeed({
       : "No generated posts";
 
   return (
-    <div className="px-6 py-16 text-center">
-      <div className="mx-auto mb-5 flex size-14 items-center justify-center rounded-full bg-[rgba(0,102,204,0.1)] text-[var(--app-blue)]">
-        <SparkIcon className="size-7" />
+    <div className="px-6 py-20 text-center">
+      <div className="mx-auto mb-5 flex size-14 items-center justify-center rounded-full bg-[var(--app-blue-soft)] text-[var(--app-blue)] ring-1 ring-[rgba(0,113,227,0.12)]">
+        <SparkIcon className="size-6" />
       </div>
-      <h2 className="text-xl font-bold">{title}</h2>
+      <h2 className="text-xl font-semibold">{title}</h2>
       <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[var(--app-muted)]">
         {activeTab === "Saved"
           ? "Bookmarked posts will stay in this local view."
@@ -537,7 +578,7 @@ function EmptyFeed({
       </p>
       {activeTab !== "Saved" ? (
         <button
-          className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-bold text-white transition hover:bg-[#0056ad] disabled:opacity-50"
+          className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
           type="button"
           disabled={isLoading || isGenerating}
           onClick={onGenerate}
@@ -552,7 +593,7 @@ function EmptyFeed({
 
 function Avatar({ initials }: { initials: string }) {
   return (
-    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(145deg,#1d1d1f,#0066cc)] text-sm font-bold text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.32)] sm:size-12">
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--app-blue-soft)] text-sm font-semibold text-[var(--app-blue)] ring-1 ring-[rgba(0,113,227,0.12)] sm:size-11">
       {initials}
     </span>
   );
@@ -573,10 +614,10 @@ function ActionButton({
 }) {
   return (
     <button
-      className={`flex min-h-11 items-center justify-start gap-2 rounded-full text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)] ${
+      className={`inline-flex h-9 min-w-0 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium transition focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] ${
         active
           ? "text-[var(--app-blue)]"
-          : "hover:text-[var(--app-blue)]"
+          : "hover:bg-[var(--app-bg)] hover:text-[var(--app-blue)]"
       }`}
       type="button"
       aria-label={label}
@@ -592,25 +633,34 @@ function ActionButton({
 function BottomNav({ onSelect }: { onSelect: (message: string) => void }) {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--app-line)] bg-[rgba(255,255,255,0.96)] px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 backdrop-blur-xl lg:hidden"
+      className="app-glass fixed inset-x-0 bottom-0 z-40 border-t border-[var(--app-line-soft)] px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 lg:hidden"
       aria-label="Mobile navigation"
     >
       <div className="mx-auto grid max-w-[520px] grid-cols-5">
         {navItems.map((item, index) => {
           const Icon = item.icon;
+          const isActive = index === 0;
 
           return (
             <button
               key={item.label}
-              className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-2xl text-[0.7rem] font-semibold text-[var(--app-muted)] transition hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
+              className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-2xl text-[0.7rem] font-medium transition hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] ${
+                isActive
+                  ? "text-[var(--app-blue)]"
+                  : "text-[var(--app-muted)]"
+              }`}
               type="button"
               onClick={() => onSelect(`${item.label} selected`)}
             >
-              <Icon
-                className={`size-5 ${
-                  index === 0 ? "text-[var(--app-blue)]" : ""
-                }`}
-              />
+              <span
+                className={
+                  isActive
+                    ? "flex h-7 min-w-10 items-center justify-center rounded-full bg-[var(--app-blue-soft)]"
+                    : "flex h-7 min-w-10 items-center justify-center"
+                }
+              >
+                <Icon className="size-5" />
+              </span>
               {item.label}
             </button>
           );
@@ -628,16 +678,19 @@ function ActionSheet({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/20 p-4 sm:items-center sm:justify-center">
-      <div className="w-full max-w-sm rounded-[24px] bg-[var(--app-surface)] p-5 shadow-2xl">
-        <div className="mb-4 flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-full bg-[rgba(0,102,204,0.1)] text-[var(--app-blue)]">
-            <SparkIcon className="size-5" />
-          </span>
-          <p className="font-bold">{message}</p>
-        </div>
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-50 flex justify-center px-4 sm:bottom-8">
+      <div
+        className="app-glass pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-[20px] border border-white/70 px-4 py-3 shadow-[0_18px_48px_rgba(0,0,0,0.16)]"
+        role="status"
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--app-blue-soft)] text-[var(--app-blue)]">
+          <SparkIcon className="size-4" />
+        </span>
+        <p className="min-w-0 flex-1 text-sm font-medium leading-5">
+          {message}
+        </p>
         <button
-          className="flex h-11 w-full items-center justify-center rounded-full bg-[var(--app-blue)] text-sm font-bold text-white transition hover:bg-[#0056ad] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.16)]"
+          className="flex h-8 shrink-0 items-center justify-center rounded-full px-3 text-sm font-semibold text-[var(--app-blue)] transition hover:bg-[var(--app-blue-soft)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)]"
           type="button"
           onClick={onClose}
         >
