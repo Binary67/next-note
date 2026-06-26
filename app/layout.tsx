@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AIGen",
+  title: "Next Dispatch",
   description: "A mobile-first social feed for agent-generated posts.",
 };
 

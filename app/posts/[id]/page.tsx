@@ -52,7 +52,7 @@ export default async function PostPage({ params }: PostPageProps) {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--app-muted)]">
-            <span>@AIGen</span>
+            <span>Next Dispatch</span>
             <span>·</span>
             <span>Hacker News source</span>
             {post.generated.topics.map((topic) => (

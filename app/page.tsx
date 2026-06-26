@@ -19,8 +19,8 @@ type InteractionState = {
 };
 
 const tabs: FeedTab[] = ["For You", "Latest", "Saved"];
-const topicPreferenceStorageKey = "aigen-topic-preferences";
-const topicPreferenceStorageEvent = "aigen-topic-preferences-updated";
+const topicPreferenceStorageKey = "next-dispatch-topic-preferences";
+const topicPreferenceStorageEvent = "next-dispatch-topic-preferences-updated";
 
 const navItems = [
   { label: "Home", icon: HomeIcon },
@@ -142,7 +142,7 @@ export default function Home() {
         ...current.filter((post) => post.id !== payload.post?.id),
       ]);
       setActiveTab("Latest");
-      setPanelMessage("Added a new AIGen post.");
+      setPanelMessage("Added a new Next Dispatch post.");
     } catch (error) {
       setPanelMessage(
         error instanceof Error ? error.message : "Unable to generate post.",
@@ -227,7 +227,7 @@ function MobileHeader({
         <MenuIcon className="size-6" />
       </button>
       <h1 className="text-[1.28rem] font-semibold text-[var(--app-blue)]">
-        AIGen
+        Next Dispatch
       </h1>
       <button
         className="flex size-11 items-center justify-center rounded-full focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)]"
@@ -301,7 +301,7 @@ function DesktopSidebar({ onSelect }: { onSelect: (message: string) => void }) {
     <aside className="sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col justify-between py-7 pr-5 lg:flex xl:w-[252px]">
       <div>
         <div className="mb-8 px-3 text-[1.45rem] font-semibold text-[var(--app-blue)]">
-          AIGen
+          Next Dispatch
         </div>
         <nav className="space-y-1.5" aria-label="Primary navigation">
           {navItems.map((item, index) => {
@@ -406,7 +406,7 @@ function RightRail({
         <section className="border-t border-[var(--app-line-soft)] p-5">
           <h2 className="text-base font-semibold">Reading mode</h2>
           <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
-            Posts are published by AIGen and ranked by your selected topics.
+            Posts are published by Next Dispatch and ranked by your selected topics.
           </p>
         </section>
 
@@ -472,10 +472,10 @@ function PostCard({
     <article className="feed-enter border-b border-[var(--app-line-soft)] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar initials="AI" />
+          <Avatar initials="ND" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-semibold leading-5">@AIGen</span>
+              <span className="font-semibold leading-5">Next Dispatch</span>
               <span className="text-sm text-[var(--app-muted)]">
                 {formatRelativeTime(post.createdAt)}
               </span>
@@ -612,7 +612,7 @@ function EmptyFeed({
       <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[var(--app-muted)]">
         {activeTab === "Saved"
           ? "Bookmarked posts will stay in this local view."
-          : "New AIGen posts will appear here when they are published."}
+          : "New Next Dispatch posts will appear here when they are published."}
       </p>
     </div>
   );
