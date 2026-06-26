@@ -4,6 +4,7 @@ import {
   markConsumedSourceItem,
   readConsumedSourceItems,
   readPostIndex,
+  readQueuedPostIndex,
   saveGeneratedPost,
   saveQueuedGeneratedPost,
   toGeneratedPostIndexItem,
@@ -74,14 +75,16 @@ export async function generatePost(
   options: GeneratePostOptions = { publication: "published" },
 ): Promise<GeneratedPostIndexItem> {
   const index = await readPostIndex();
+  const queuedIndex = await readQueuedPostIndex();
+  const usedIndex = [...index, ...queuedIndex];
   const consumedItems = await readConsumedSourceItems();
-  const usedSourceUrls = readUsedSourceUrls(index, consumedItems);
+  const usedSourceUrls = readUsedSourceUrls(usedIndex, consumedItems);
 
-  for (const adapter of orderSourceAdapters(index)) {
+  for (const adapter of orderSourceAdapters(usedIndex)) {
     const post = await generatePostFromSource({
       adapter,
       preferredTopics,
-      index,
+      index: usedIndex,
       consumedItems,
       usedSourceUrls,
       options,

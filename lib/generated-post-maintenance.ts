@@ -1,5 +1,6 @@
 import { generatePost } from "./generated-post-generator";
 import {
+  cleanupGeneratedPostResidue,
   publishQueuedGeneratedPosts,
   readGeneratedPostMaintenanceState,
   readPostIndex,
@@ -24,6 +25,7 @@ export type GeneratedPostMaintenanceResult = {
 };
 
 let activeMaintenance: Promise<GeneratedPostMaintenanceResult> | null = null;
+let activePublish: Promise<GeneratedPostIndexItem[]> | null = null;
 
 export async function maintainGeneratedPosts(
   preferredTopics: GeneratedPostTopic[] = [],
@@ -40,7 +42,25 @@ export async function maintainGeneratedPosts(
 export async function publishDueGeneratedPosts(): Promise<
   GeneratedPostIndexItem[]
 > {
+  if (activeMaintenance) {
+    return [];
+  }
+
+  if (!activePublish) {
+    activePublish = runPublishDueGeneratedPosts().finally(() => {
+      activePublish = null;
+    });
+  }
+
+  return activePublish;
+}
+
+async function runPublishDueGeneratedPosts(): Promise<
+  GeneratedPostIndexItem[]
+> {
   const config = readGeneratedPostMaintenanceConfig();
+
+  await cleanupGeneratedPostResidue();
 
   if (!config.enabled) {
     return [];
@@ -54,7 +74,13 @@ async function runGeneratedPostMaintenance(
 ): Promise<GeneratedPostMaintenanceResult> {
   const config = readGeneratedPostMaintenanceConfig();
 
+  if (activePublish) {
+    await activePublish;
+  }
+
   if (!config.enabled) {
+    await cleanupGeneratedPostResidue();
+
     return {
       enabled: false,
       generatedCount: 0,
@@ -63,6 +89,8 @@ async function runGeneratedPostMaintenance(
       skippedReason: "disabled",
     };
   }
+
+  await cleanupGeneratedPostResidue();
 
   const publishedPosts = await publishDueQueuedPosts(
     config.publishIntervalMs,
@@ -96,10 +124,6 @@ async function runGeneratedPostMaintenance(
     };
   }
 
-  await saveGeneratedPostMaintenanceState({
-    lastGenerationRunAt: new Date().toISOString(),
-  });
-
   try {
     for (let index = 0; index < postsToGenerate; index += 1) {
       const generationMode = chooseGenerationMode(
@@ -115,14 +139,15 @@ async function runGeneratedPostMaintenance(
       });
     }
   } catch (error) {
+    await cleanupGeneratedPostResidue();
     await saveGeneratedPostMaintenanceState({
-      lastGenerationRunAt: new Date().toISOString(),
       lastError:
         error instanceof Error ? error.message : "Unable to generate posts.",
     });
     throw error;
   }
 
+  await cleanupGeneratedPostResidue();
   await saveGeneratedPostMaintenanceState({
     lastGenerationRunAt: new Date().toISOString(),
   });

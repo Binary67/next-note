@@ -1,4 +1,13 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import {
+  access,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import type {
   ConsumedSourceItem,
@@ -151,6 +160,43 @@ export async function publishQueuedGeneratedPosts(
   return publishedPosts;
 }
 
+export async function cleanupGeneratedPostResidue(): Promise<void> {
+  await Promise.all([
+    removeTemporaryFiles(dataDirectory),
+    removeTemporaryFiles(postDirectory),
+    removeTemporaryFiles(commentDirectory),
+    removeTemporaryFiles(publicImageDirectory),
+  ]);
+
+  const publishedIndex = await readPostIndex();
+  const queuedIndex = await readQueuedPostIndex();
+  const validPublishedIndex =
+    await filterIndexItemsWithCompleteAssets(publishedIndex);
+  const publishedIds = new Set(validPublishedIndex.map((item) => item.id));
+  const validQueuedIndex = (
+    await filterIndexItemsWithCompleteAssets(queuedIndex)
+  ).filter((item) => !publishedIds.has(item.id));
+  const referencedIds = new Set([
+    ...validPublishedIndex.map((item) => item.id),
+    ...validQueuedIndex.map((item) => item.id),
+  ]);
+
+  await mkdir(dataDirectory, { recursive: true });
+
+  if (!hasSameIds(publishedIndex, validPublishedIndex)) {
+    await writeJsonAtomic(indexPath, validPublishedIndex);
+  }
+
+  if (!hasSameIds(queuedIndex, validQueuedIndex)) {
+    await writeJsonAtomic(queuedIndexPath, validQueuedIndex);
+  }
+
+  await Promise.all([
+    removeUnreferencedPostFiles(referencedIds),
+    removeUnreferencedImageFiles(referencedIds),
+  ]);
+}
+
 export async function readPostCommentThreads(
   postId: string,
 ): Promise<PostCommentThread[]> {
@@ -279,9 +325,11 @@ export async function saveGeneratedPostImage(
   await mkdir(publicImageDirectory, { recursive: true });
 
   const imagePath = generatedPostImageDiskPath(id);
+  const temporaryPath = temporaryFilePath(imagePath);
   const cleanBase64 = base64Image.replace(/^data:image\/\w+;base64,/, "");
 
-  await writeFile(imagePath, Buffer.from(cleanBase64, "base64"));
+  await writeFile(temporaryPath, Buffer.from(cleanBase64, "base64"));
+  await rename(temporaryPath, imagePath);
 
   return generatedPostImagePublicPath(id);
 }
@@ -355,6 +403,112 @@ async function saveGeneratedPostFile(post: GeneratedPost): Promise<void> {
   await writeJsonAtomic(postPath(post.id), post);
 }
 
+async function filterIndexItemsWithCompleteAssets<
+  T extends GeneratedPostIndexItem,
+>(items: T[]): Promise<T[]> {
+  const filteredItems: T[] = [];
+
+  for (const item of items) {
+    if (await hasGeneratedPostAssets(item.id)) {
+      filteredItems.push(item);
+    }
+  }
+
+  return filteredItems;
+}
+
+async function hasGeneratedPostAssets(id: string): Promise<boolean> {
+  return (
+    (await fileExists(postPath(id))) &&
+    (await fileExists(generatedPostImageDiskPath(id)))
+  );
+}
+
+async function removeTemporaryFiles(directory: string): Promise<void> {
+  const entries = await readDirectoryEntries(directory);
+
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".tmp"))
+      .map((entry) => removeFileIfPresent(path.join(directory, entry.name))),
+  );
+}
+
+async function removeUnreferencedPostFiles(
+  referencedIds: Set<string>,
+): Promise<void> {
+  const entries = await readDirectoryEntries(postDirectory);
+
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+      .filter((entry) => !referencedIds.has(entry.name.replace(/\.json$/, "")))
+      .map((entry) => removeFileIfPresent(path.join(postDirectory, entry.name))),
+  );
+}
+
+async function removeUnreferencedImageFiles(
+  referencedIds: Set<string>,
+): Promise<void> {
+  const entries = await readDirectoryEntries(publicImageDirectory);
+
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".png"))
+      .filter((entry) => !referencedIds.has(entry.name.replace(/\.png$/, "")))
+      .map((entry) =>
+        removeFileIfPresent(path.join(publicImageDirectory, entry.name)),
+      ),
+  );
+}
+
+async function readDirectoryEntries(
+  directory: string,
+): Promise<Dirent<string>[]> {
+  try {
+    return await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+async function removeFileIfPresent(filePath: string): Promise<void> {
+  try {
+    await unlink(filePath);
+  } catch (error) {
+    if (!isMissingFileError(error)) {
+      throw error;
+    }
+  }
+}
+
+function hasSameIds(
+  left: GeneratedPostIndexItem[],
+  right: GeneratedPostIndexItem[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((item, index) => item.id === right[index]?.id)
+  );
+}
+
 async function readJsonFile<T>(filePath: string, fallback: T): Promise<T> {
   try {
     const file = await readFile(filePath, "utf8");
@@ -390,10 +544,14 @@ function mergeConsumedSourceItems(
 }
 
 async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
-  const temporaryPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const temporaryPath = temporaryFilePath(filePath);
 
   await writeFile(temporaryPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
   await rename(temporaryPath, filePath);
+}
+
+function temporaryFilePath(filePath: string): string {
+  return `${filePath}.${process.pid}.${Date.now()}.tmp`;
 }
 
 function isMissingFileError(error: unknown): boolean {
