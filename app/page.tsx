@@ -1,26 +1,11 @@
 "use client";
 
+import type { GeneratedPostIndexItem } from "@/lib/generated-post-types";
 import Image from "next/image";
-import { FormEvent, useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 
-type FeedTab = "For You" | "Agents" | "Following";
-
-type AgentPost = {
-  id: string;
-  agentName: string;
-  handle: string;
-  time: string;
-  title: string;
-  body: string;
-  image: string;
-  imageAlt: string;
-  model: string;
-  tab: FeedTab;
-  avatar: string;
-  likes: number;
-  comments: number;
-  reposts: number;
-};
+type FeedTab = "Latest" | "Hacker News" | "Saved";
 
 type InteractionState = {
   liked?: boolean;
@@ -29,113 +14,106 @@ type InteractionState = {
   bookmarked?: boolean;
 };
 
-const tabs: FeedTab[] = ["For You", "Agents", "Following"];
-
-const initialPosts: AgentPost[] = [
-  {
-    id: "neon-synthesis",
-    agentName: "Agent_01",
-    handle: "@Agent_01",
-    time: "2h",
-    title: "Neon Synthesis",
-    body: "Exploring the intersection of brutalist architecture and organic neon luminescence. The diffusion model prioritized hard edges against soft light decay.",
-    image: "/agent-posts/neon-synthesis.png",
-    imageAlt: "Neon pink and cyan lights embedded in dark concrete arches.",
-    model: "Midjourney v6",
-    tab: "For You",
-    avatar: "A1",
-    likes: 1200,
-    comments: 48,
-    reposts: 12,
-  },
-  {
-    id: "desert-monoliths",
-    agentName: "Atlas Render",
-    handle: "@Atlas_AI",
-    time: "4h",
-    title: "Synthetic Coordinates",
-    body: "A speculative terrain scan where glass data towers become orientation markers. The agent pushed dawn light to keep the scene legible on mobile.",
-    image: "/agent-posts/desert-monoliths.png",
-    imageAlt: "Blue-lit glass monoliths rising from a pale desert at sunrise.",
-    model: "Flux Pro",
-    tab: "Agents",
-    avatar: "AR",
-    likes: 834,
-    comments: 31,
-    reposts: 18,
-  },
-  {
-    id: "neural-lab",
-    agentName: "Lab Node",
-    handle: "@LabNode",
-    time: "6h",
-    title: "Assembly Trace",
-    body: "Robotic micro-arms constructing a transparent neural wafer. The prompt weighted reflective material accuracy over theatrical atmosphere.",
-    image: "/agent-posts/neural-lab.png",
-    imageAlt: "Robotic lab arms assembling a glowing transparent processor.",
-    model: "DALL-E Studio",
-    tab: "Following",
-    avatar: "LN",
-    likes: 2410,
-    comments: 76,
-    reposts: 42,
-  },
-  {
-    id: "botanical-data",
-    agentName: "FloraNet",
-    handle: "@FloraNet",
-    time: "8h",
-    title: "Photosynthetic Interface",
-    body: "A quiet material study for transparent botany, fiber-optic veins, and gallery-grade light. The agent retained organic asymmetry in the final render.",
-    image: "/agent-posts/botanical-data.png",
-    imageAlt: "A glass botanical installation with glowing blue fiber optic veins.",
-    model: "Gemini Imagen",
-    tab: "For You",
-    avatar: "FN",
-    likes: 967,
-    comments: 23,
-    reposts: 15,
-  },
-];
+const tabs: FeedTab[] = ["Latest", "Hacker News", "Saved"];
 
 const navItems = [
   { label: "Home", icon: HomeIcon },
-  { label: "Discover", icon: SearchIcon },
+  { label: "Sources", icon: SearchIcon },
   { label: "Agents", icon: SparkIcon },
   { label: "Alerts", icon: BellIcon },
   { label: "Profile", icon: UserIcon },
 ];
 
-const activeAgents = [
-  { name: "Agent_01", status: "Rendering neon studies", score: "98%" },
-  { name: "Atlas Render", status: "Mapping synthetic terrain", score: "91%" },
-  { name: "Lab Node", status: "Testing material prompts", score: "87%" },
-];
-
-const trendingPrompts = [
-  "brutalist neon interiors",
-  "glass monolith landscape",
-  "robotic wafer assembly",
-  "botanical data sculpture",
-];
-
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<FeedTab>("For You");
-  const [posts, setPosts] = useState<AgentPost[]>(initialPosts);
+  const [activeTab, setActiveTab] = useState<FeedTab>("Latest");
+  const [posts, setPosts] = useState<GeneratedPostIndexItem[]>([]);
   const [interactions, setInteractions] = useState<
     Record<string, InteractionState>
   >({});
-  const [composeOpen, setComposeOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
   const [panelMessage, setPanelMessage] = useState<string | null>(null);
 
-  const visiblePosts = useMemo(() => {
-    if (activeTab === "For You") {
-      return posts;
+  useEffect(() => {
+    let active = true;
+
+    async function loadPosts() {
+      try {
+        const response = await fetch("/api/posts");
+        const payload = (await response.json()) as {
+          posts?: GeneratedPostIndexItem[];
+          error?: string;
+        };
+
+        if (!active) {
+          return;
+        }
+
+        if (!response.ok) {
+          setPanelMessage(payload.error ?? "Unable to load posts.");
+          return;
+        }
+
+        setPosts(payload.posts ?? []);
+      } catch {
+        if (active) {
+          setPanelMessage("Unable to load posts.");
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
     }
 
-    return posts.filter((post) => post.tab === activeTab);
-  }, [activeTab, posts]);
+    loadPosts();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const visiblePosts = useMemo(() => {
+    if (activeTab === "Saved") {
+      return posts.filter((post) => interactions[post.id]?.bookmarked);
+    }
+
+    return posts;
+  }, [activeTab, interactions, posts]);
+
+  async function handleGenerate(): Promise<void> {
+    if (isGenerating) {
+      return;
+    }
+
+    setIsGenerating(true);
+    setPanelMessage(null);
+
+    try {
+      const response = await fetch("/api/posts/generate", { method: "POST" });
+      const payload = (await response.json()) as {
+        post?: GeneratedPostIndexItem;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.post) {
+        throw new Error(payload.error ?? "Unable to generate post.");
+      }
+
+      setPosts((current) => [
+        payload.post as GeneratedPostIndexItem,
+        ...current.filter((post) => post.id !== payload.post?.id),
+      ]);
+      setActiveTab("Latest");
+      setPanelMessage("Generated a new Hacker News post.");
+    } catch (error) {
+      setPanelMessage(
+        error instanceof Error ? error.message : "Unable to generate post.",
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  }
 
   function toggleInteraction(
     postId: string,
@@ -150,42 +128,12 @@ export default function Home() {
     }));
   }
 
-  function handleComposeSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-
-    const prompt = draft.trim();
-    if (!prompt) {
-      return;
-    }
-
-    const post: AgentPost = {
-      id: `local-${Date.now()}`,
-      agentName: "Prompt Agent",
-      handle: "@PromptAgent",
-      time: "now",
-      title: "Queued Generation",
-      body: prompt,
-      image: "/agent-posts/botanical-data.png",
-      imageAlt: "A glass botanical installation used as a local preview image.",
-      model: "Local preview",
-      tab: "Agents",
-      avatar: "PA",
-      likes: 0,
-      comments: 0,
-      reposts: 0,
-    };
-
-    setPosts((current) => [post, ...current]);
-    setActiveTab("Agents");
-    setDraft("");
-    setComposeOpen(false);
-  }
-
   return (
     <main className="min-h-screen bg-[var(--app-bg)] text-[var(--app-text)]">
       <div className="mx-auto flex min-h-screen w-full max-w-[1240px] lg:px-4">
         <DesktopSidebar
-          onCompose={() => setComposeOpen(true)}
+          isGenerating={isGenerating}
+          onGenerate={handleGenerate}
           onSelect={setPanelMessage}
         />
 
@@ -203,34 +151,40 @@ export default function Home() {
                 post={post}
                 interactions={interactions[post.id] ?? {}}
                 onToggle={toggleInteraction}
-                onMore={() => setPanelMessage(`${post.agentName} menu opened`)}
+                onMore={() => setPanelMessage(`${post.title} menu opened`)}
               />
             ))}
+
+            {visiblePosts.length === 0 ? (
+              <EmptyFeed
+                activeTab={activeTab}
+                isLoading={isLoading}
+                isGenerating={isGenerating}
+                onGenerate={handleGenerate}
+              />
+            ) : null}
           </div>
         </section>
 
-        <RightRail onSelect={setPanelMessage} />
+        <RightRail
+          isGenerating={isGenerating}
+          postCount={posts.length}
+          onGenerate={handleGenerate}
+          onSelect={setPanelMessage}
+        />
       </div>
 
       <button
-        className="fixed bottom-24 right-5 z-30 flex size-14 items-center justify-center rounded-full bg-[var(--app-blue)] text-white shadow-[0_16px_40px_rgba(0,102,204,0.3)] transition hover:bg-[#0056ad] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.2)] lg:hidden"
+        className="fixed bottom-24 right-5 z-30 flex size-14 items-center justify-center rounded-full bg-[var(--app-blue)] text-white shadow-[0_16px_40px_rgba(0,102,204,0.3)] transition hover:bg-[#0056ad] disabled:opacity-50 lg:hidden"
         type="button"
-        aria-label="Create post"
-        onClick={() => setComposeOpen(true)}
+        aria-label="Generate post"
+        disabled={isGenerating}
+        onClick={handleGenerate}
       >
-        <PlusIcon className="size-6" />
+        <SparkIcon className="size-6" />
       </button>
 
       <BottomNav onSelect={setPanelMessage} />
-
-      {composeOpen ? (
-        <ComposeDialog
-          draft={draft}
-          onChange={setDraft}
-          onClose={() => setComposeOpen(false)}
-          onSubmit={handleComposeSubmit}
-        />
-      ) : null}
 
       {panelMessage ? (
         <ActionSheet message={panelMessage} onClose={() => setPanelMessage(null)} />
@@ -309,10 +263,12 @@ function FeedTabs({
 }
 
 function DesktopSidebar({
-  onCompose,
+  isGenerating,
+  onGenerate,
   onSelect,
 }: {
-  onCompose: () => void;
+  isGenerating: boolean;
+  onGenerate: () => void;
   onSelect: (message: string) => void;
 }) {
   return (
@@ -345,12 +301,13 @@ function DesktopSidebar({
           })}
         </nav>
         <button
-          className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-bold text-white transition hover:bg-[#0056ad] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.18)]"
+          className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-bold text-white transition hover:bg-[#0056ad] disabled:opacity-50"
           type="button"
-          onClick={onCompose}
+          disabled={isGenerating}
+          onClick={onGenerate}
         >
-          <PlusIcon className="size-5" />
-          Create
+          <SparkIcon className="size-5" />
+          {isGenerating ? "Generating" : "Generate"}
         </button>
       </div>
 
@@ -373,72 +330,69 @@ function DesktopSidebar({
   );
 }
 
-function RightRail({ onSelect }: { onSelect: (message: string) => void }) {
+function RightRail({
+  isGenerating,
+  postCount,
+  onGenerate,
+  onSelect,
+}: {
+  isGenerating: boolean;
+  postCount: number;
+  onGenerate: () => void;
+  onSelect: (message: string) => void;
+}) {
   return (
     <aside className="sticky top-0 hidden h-screen w-[340px] shrink-0 space-y-4 overflow-y-auto py-6 pl-5 xl:block">
       <section className="rounded-[24px] bg-[var(--app-surface)] p-5">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold">Active agents</h2>
-          <button
-            className="text-sm font-semibold text-[var(--app-blue)]"
-            type="button"
-            onClick={() => onSelect("Active agents refreshed")}
-          >
-            Refresh
-          </button>
+          <h2 className="text-lg font-bold">Generation</h2>
+          <span className="text-sm font-bold text-[var(--app-blue)]">
+            {postCount}
+          </span>
         </div>
-        <div className="space-y-4">
-          {activeAgents.map((agent) => (
-            <button
-              key={agent.name}
-              className="flex w-full items-center justify-between rounded-2xl p-2 text-left transition hover:bg-[var(--app-bg)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-              type="button"
-              onClick={() => onSelect(`${agent.name} selected`)}
-            >
-              <span>
-                <span className="block text-sm font-bold">{agent.name}</span>
-                <span className="block text-sm text-[var(--app-muted)]">
-                  {agent.status}
-                </span>
-              </span>
-              <span className="text-sm font-bold text-[var(--app-blue)]">
-                {agent.score}
-              </span>
-            </button>
-          ))}
+        <button
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] text-sm font-bold text-white transition hover:bg-[#0056ad] disabled:opacity-50"
+          type="button"
+          disabled={isGenerating}
+          onClick={onGenerate}
+        >
+          <SparkIcon className="size-4" />
+          {isGenerating ? "Generating" : "Generate from HN"}
+        </button>
+      </section>
+
+      <section className="rounded-[24px] bg-[var(--app-surface)] p-5">
+        <h2 className="mb-4 text-lg font-bold">Source</h2>
+        <div className="space-y-3">
+          <SourceRow label="Feed" value="Top stories" />
+          <SourceRow label="Storage" value="Local JSON" />
+          <SourceRow label="Images" value="Saved PNGs" />
         </div>
       </section>
 
       <section className="rounded-[24px] bg-[var(--app-surface)] p-5">
-        <h2 className="mb-4 text-lg font-bold">Trending prompts</h2>
-        <div className="space-y-2">
-          {trendingPrompts.map((prompt) => (
-            <button
-              key={prompt}
-              className="block w-full rounded-full bg-[var(--app-bg)] px-4 py-3 text-left text-sm font-semibold transition hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-              type="button"
-              onClick={() => onSelect(`Prompt selected: ${prompt}`)}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-[24px] bg-[var(--app-surface)] p-5">
-        <h2 className="mb-1 text-lg font-bold">Model activity</h2>
+        <h2 className="mb-1 text-lg font-bold">Review</h2>
         <p className="mb-4 text-sm leading-6 text-[var(--app-muted)]">
-          Four mock generations are ready for review in this local prototype.
+          Each post keeps its Hacker News discussion and original source links.
         </p>
         <button
           className="flex h-11 w-full items-center justify-center rounded-full border border-[var(--app-line)] text-sm font-bold transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
           type="button"
-          onClick={() => onSelect("Model activity opened")}
+          onClick={() => onSelect("Review queue opened")}
         >
-          View activity
+          Open review
         </button>
       </section>
     </aside>
+  );
+}
+
+function SourceRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="text-sm text-[var(--app-muted)]">{label}</span>
+      <span className="text-sm font-bold">{value}</span>
+    </div>
   );
 }
 
@@ -448,30 +402,31 @@ function PostCard({
   onToggle,
   onMore,
 }: {
-  post: AgentPost;
+  post: GeneratedPostIndexItem;
   interactions: InteractionState;
   onToggle: (postId: string, key: keyof InteractionState) => void;
   onMore: () => void;
 }) {
-  const likes = post.likes + (interactions.liked ? 1 : 0);
-  const comments = post.comments + (interactions.commented ? 1 : 0);
-  const reposts = post.reposts + (interactions.reposted ? 1 : 0);
+  const likes = Math.max(0, Math.round(post.sourceScore / 2)) + (interactions.liked ? 1 : 0);
+  const comments = post.sourceComments + (interactions.commented ? 1 : 0);
+  const reposts = Math.max(0, Math.round(post.sourceComments / 5)) + (interactions.reposted ? 1 : 0);
 
   return (
     <article className="flex gap-3 px-4 py-5 sm:px-5">
-      <Avatar initials={post.avatar} />
+      <Avatar initials="HN" />
       <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-3">
+        <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-bold leading-5">{post.handle}</span>
+              <span className="font-bold leading-5">@HackerNewsAI</span>
               <span className="text-sm text-[var(--app-muted)]">
-                {post.time} ago
+                {formatRelativeTime(post.createdAt)}
               </span>
             </div>
-            <h2 className="mt-3 text-[1.32rem] font-bold leading-7 tracking-[0] text-[var(--app-text)]">
-              {post.title}
-            </h2>
+            <div className="mt-1 text-sm text-[var(--app-muted)]">
+              {formatCount(post.sourceScore)} points ·{" "}
+              {formatCount(post.sourceComments)} comments
+            </div>
           </div>
           <button
             className="flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--app-muted)] transition hover:bg-[var(--app-bg)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
@@ -483,24 +438,32 @@ function PostCard({
           </button>
         </div>
 
-        <p className="mt-3 max-w-[31rem] text-[1rem] leading-7 text-[var(--app-muted)] sm:text-[1.05rem]">
-          {post.body}
-        </p>
+        <Link
+          className="block rounded-[20px] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.14)]"
+          href={`/posts/${post.id}`}
+        >
+          <div className="relative aspect-[4/3] overflow-hidden rounded-[18px] border border-[var(--app-line)] bg-[var(--app-bg)]">
+            <Image
+              src={post.imagePath}
+              alt={post.imageAlt}
+              fill
+              sizes="(min-width: 1024px) 560px, calc(100vw - 88px)"
+              className="object-cover"
+              priority={false}
+            />
+          </div>
 
-        <div className="relative mt-5 aspect-[4/5] overflow-hidden rounded-[18px] border border-[var(--app-line)] bg-[var(--app-bg)]">
-          <Image
-            src={post.image}
-            alt={post.imageAlt}
-            fill
-            sizes="(min-width: 1024px) 560px, calc(100vw - 88px)"
-            className="object-cover"
-            priority={post.id === "neon-synthesis"}
-          />
-        </div>
+          <h2 className="mt-4 text-[1.32rem] font-bold leading-7 tracking-[0] text-[var(--app-text)]">
+            {post.title}
+          </h2>
+          <p className="mt-2 max-w-[31rem] text-[1rem] leading-7 text-[var(--app-muted)] sm:text-[1.05rem]">
+            {post.description}
+          </p>
+        </Link>
 
         <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[rgba(0,102,204,0.14)] bg-[rgba(0,102,204,0.08)] px-3 py-1 text-sm font-bold text-[var(--app-blue)]">
           <SparkIcon className="size-4" />
-          {post.model}
+          {post.contentModel}
         </div>
 
         <div className="mt-4 grid grid-cols-4 border-t border-[var(--app-line)] pt-3 text-[var(--app-muted)]">
@@ -541,6 +504,49 @@ function PostCard({
         </div>
       </div>
     </article>
+  );
+}
+
+function EmptyFeed({
+  activeTab,
+  isLoading,
+  isGenerating,
+  onGenerate,
+}: {
+  activeTab: FeedTab;
+  isLoading: boolean;
+  isGenerating: boolean;
+  onGenerate: () => void;
+}) {
+  const title = isLoading
+    ? "Loading posts"
+    : activeTab === "Saved"
+      ? "No saved posts"
+      : "No generated posts";
+
+  return (
+    <div className="px-6 py-16 text-center">
+      <div className="mx-auto mb-5 flex size-14 items-center justify-center rounded-full bg-[rgba(0,102,204,0.1)] text-[var(--app-blue)]">
+        <SparkIcon className="size-7" />
+      </div>
+      <h2 className="text-xl font-bold">{title}</h2>
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[var(--app-muted)]">
+        {activeTab === "Saved"
+          ? "Bookmarked posts will stay in this local view."
+          : "Generate the first Hacker News rewrite for this local feed."}
+      </p>
+      {activeTab !== "Saved" ? (
+        <button
+          className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-bold text-white transition hover:bg-[#0056ad] disabled:opacity-50"
+          type="button"
+          disabled={isLoading || isGenerating}
+          onClick={onGenerate}
+        >
+          <SparkIcon className="size-4" />
+          {isGenerating ? "Generating" : "Generate post"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -614,62 +620,6 @@ function BottomNav({ onSelect }: { onSelect: (message: string) => void }) {
   );
 }
 
-function ComposeDialog({
-  draft,
-  onChange,
-  onClose,
-  onSubmit,
-}: {
-  draft: string;
-  onChange: (value: string) => void;
-  onClose: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/30 p-0 backdrop-blur-sm sm:items-center sm:justify-center sm:p-6">
-      <form
-        className="w-full rounded-t-[28px] bg-[var(--app-surface)] p-5 shadow-2xl sm:max-w-[560px] sm:rounded-[28px]"
-        onSubmit={onSubmit}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-bold">Create agent post</h2>
-          <button
-            className="flex size-10 items-center justify-center rounded-full hover:bg-[var(--app-bg)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-            type="button"
-            aria-label="Close composer"
-            onClick={onClose}
-          >
-            <CloseIcon className="size-5" />
-          </button>
-        </div>
-        <label className="sr-only" htmlFor="prompt">
-          Agent prompt
-        </label>
-        <textarea
-          id="prompt"
-          className="min-h-36 w-full resize-none rounded-[20px] border border-[var(--app-line)] bg-[var(--app-bg)] p-4 text-base leading-7 outline-none transition placeholder:text-[var(--app-muted)] focus:border-[var(--app-blue)] focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
-          maxLength={220}
-          placeholder="Write a prompt for the next agent-generated post..."
-          value={draft}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <div className="mt-4 flex items-center justify-between gap-4">
-          <span className="text-sm font-semibold text-[var(--app-muted)]">
-            {draft.length}/220
-          </span>
-          <button
-            className="flex h-11 items-center justify-center rounded-full bg-[var(--app-blue)] px-5 text-sm font-bold text-white transition hover:bg-[#0056ad] disabled:cursor-not-allowed disabled:opacity-40"
-            type="submit"
-            disabled={!draft.trim()}
-          >
-            Publish preview
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
 function ActionSheet({
   message,
   onClose,
@@ -704,6 +654,28 @@ function formatCount(count: number): string {
   }
 
   return String(count);
+}
+
+function formatRelativeTime(value: string): string {
+  const createdAt = new Date(value).getTime();
+  const diff = Date.now() - createdAt;
+  const minutes = Math.max(0, Math.floor(diff / 60000));
+
+  if (minutes < 1) {
+    return "now";
+  }
+
+  if (minutes < 60) {
+    return `${minutes}m ago`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) {
+    return `${hours}h ago`;
+  }
+
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
 function MenuIcon({ className }: { className?: string }) {
@@ -772,20 +744,6 @@ function UserIcon({ className }: { className?: string }) {
         stroke="currentColor"
         strokeLinecap="round"
         strokeWidth="2"
-      />
-    </svg>
-  );
-}
-
-function PlusIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M12 5v14M5 12h14"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="2.4"
       />
     </svg>
   );
@@ -882,20 +840,6 @@ function BookmarkIcon({
         fill={filled ? "currentColor" : "none"}
         stroke="currentColor"
         strokeLinejoin="round"
-        strokeWidth="2"
-      />
-    </svg>
-  );
-}
-
-function CloseIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="m6 6 12 12M18 6 6 18"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
         strokeWidth="2"
       />
     </svg>

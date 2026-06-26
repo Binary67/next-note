@@ -1,0 +1,114 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { GeneratedPost, GeneratedPostIndexItem } from "./generated-post-types";
+
+const dataDirectory = path.join(process.cwd(), "data", "generated-posts");
+const postDirectory = path.join(dataDirectory, "posts");
+const indexPath = path.join(dataDirectory, "index.json");
+const publicImageDirectory = path.join(process.cwd(), "public", "generated-posts");
+
+export async function readPostIndex(): Promise<GeneratedPostIndexItem[]> {
+  try {
+    const file = await readFile(indexPath, "utf8");
+    const items = JSON.parse(file) as GeneratedPostIndexItem[];
+
+    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+export async function readGeneratedPost(
+  id: string,
+): Promise<GeneratedPost | null> {
+  try {
+    const file = await readFile(postPath(id), "utf8");
+
+    return JSON.parse(file) as GeneratedPost;
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+export async function saveGeneratedPost(post: GeneratedPost): Promise<void> {
+  await mkdir(postDirectory, { recursive: true });
+  await writeJsonAtomic(postPath(post.id), post);
+
+  const index = await readPostIndex();
+  const summary = toIndexItem(post);
+  const nextIndex = [
+    summary,
+    ...index.filter((item) => item.id !== post.id),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  await mkdir(dataDirectory, { recursive: true });
+  await writeJsonAtomic(indexPath, nextIndex);
+}
+
+export async function saveGeneratedPostImage(
+  id: string,
+  base64Image: string,
+): Promise<string> {
+  await mkdir(publicImageDirectory, { recursive: true });
+
+  const imagePath = generatedPostImageDiskPath(id);
+  const cleanBase64 = base64Image.replace(/^data:image\/\w+;base64,/, "");
+
+  await writeFile(imagePath, Buffer.from(cleanBase64, "base64"));
+
+  return generatedPostImagePublicPath(id);
+}
+
+export function generatedPostImagePublicPath(id: string): string {
+  return `/generated-posts/${id}.png`;
+}
+
+function generatedPostImageDiskPath(id: string): string {
+  return path.join(publicImageDirectory, `${id}.png`);
+}
+
+function postPath(id: string): string {
+  return path.join(postDirectory, `${id}.json`);
+}
+
+function toIndexItem(post: GeneratedPost): GeneratedPostIndexItem {
+  return {
+    id: post.id,
+    title: post.generated.title,
+    description: post.generated.description,
+    imagePath: post.generated.imagePath,
+    imageAlt: post.generated.imageAlt,
+    createdAt: post.meta.createdAt,
+    sourceType: post.source.type,
+    hnItemId: post.source.hnItemId,
+    hnUrl: post.source.hnUrl,
+    sourceUrl: post.source.sourceUrl,
+    sourceScore: post.source.sourceScore,
+    sourceComments: post.source.sourceComments,
+    contentModel: post.meta.contentModel,
+  };
+}
+
+async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+  const temporaryPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+
+  await writeFile(temporaryPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  await rename(temporaryPath, filePath);
+}
+
+function isMissingFileError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "ENOENT"
+  );
+}
