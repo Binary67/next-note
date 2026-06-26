@@ -1,3 +1,15 @@
+export const generatedPostTopics = [
+  "AI",
+  "Technology",
+  "Programming",
+  "Security",
+  "Startups",
+  "Science",
+  "Business",
+] as const;
+
+export type GeneratedPostTopic = (typeof generatedPostTopics)[number];
+
 export type GeneratedPostSource = {
   type: "hackernews";
   hnItemId: number;
@@ -17,6 +29,7 @@ export type GeneratedPostContent = {
   imagePrompt: string;
   imagePath: string;
   imageAlt: string;
+  topics: GeneratedPostTopic[];
 };
 
 export type GeneratedPostMeta = {
@@ -46,4 +59,17 @@ export type GeneratedPostIndexItem = {
   sourceScore: number;
   sourceComments: number;
   contentModel: string;
+  topics: GeneratedPostTopic[];
+};
+
+export type ConsumedHackerNewsItemStatus =
+  | "generated"
+  | "rejected_quality"
+  | "no_article_text";
+
+export type ConsumedHackerNewsItem = {
+  hnItemId: number;
+  sourceUrl: string;
+  status: ConsumedHackerNewsItemStatus;
+  consumedAt: string;
 };

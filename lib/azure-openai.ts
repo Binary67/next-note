@@ -1,5 +1,9 @@
 import dotenv from "dotenv";
 import path from "node:path";
+import {
+  generatedPostTopics,
+  type GeneratedPostTopic,
+} from "./generated-post-types";
 import type { ArticlePreview, HackerNewsStory } from "./hacker-news";
 
 type GeneratedCopy = {
@@ -8,6 +12,7 @@ type GeneratedCopy = {
   body: string;
   imagePrompt: string;
   imageAlt: string;
+  topics: GeneratedPostTopic[];
 };
 
 type SourceQuality = {
@@ -49,6 +54,8 @@ export async function generatePostCopy(
           imagePrompt:
             "Editorial image prompt for an AI image model, no text or logos",
           imageAlt: "Accessible alt text for the generated image",
+          topics:
+            "One to three topics selected from: AI, Technology, Programming, Security, Startups, Science, Business",
         },
         source: {
           hackerNewsTitle: story.title,
@@ -77,6 +84,12 @@ export async function generatePostCopy(
               body: { type: "string" },
               imagePrompt: { type: "string" },
               imageAlt: { type: "string" },
+              topics: {
+                type: "array",
+                items: { type: "string", enum: generatedPostTopics },
+                minItems: 1,
+                maxItems: 3,
+              },
             },
             required: [
               "title",
@@ -84,6 +97,7 @@ export async function generatePostCopy(
               "body",
               "imagePrompt",
               "imageAlt",
+              "topics",
             ],
           },
         },
@@ -329,6 +343,7 @@ function validateGeneratedCopy(value: unknown): GeneratedCopy {
     body: value.body.trim(),
     imagePrompt: value.imagePrompt.trim(),
     imageAlt: value.imageAlt.trim(),
+    topics: value.topics,
   };
 }
 
@@ -340,7 +355,13 @@ function isGeneratedCopy(value: unknown): value is GeneratedCopy {
     typeof (value as GeneratedCopy).description === "string" &&
     typeof (value as GeneratedCopy).body === "string" &&
     typeof (value as GeneratedCopy).imagePrompt === "string" &&
-    typeof (value as GeneratedCopy).imageAlt === "string"
+    typeof (value as GeneratedCopy).imageAlt === "string" &&
+    Array.isArray((value as GeneratedCopy).topics) &&
+    (value as GeneratedCopy).topics.length >= 1 &&
+    (value as GeneratedCopy).topics.length <= 3 &&
+    (value as GeneratedCopy).topics.every((topic) =>
+      generatedPostTopics.includes(topic),
+    )
   );
 }
 

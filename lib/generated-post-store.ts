@@ -1,10 +1,19 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { GeneratedPost, GeneratedPostIndexItem } from "./generated-post-types";
+import type {
+  ConsumedHackerNewsItem,
+  ConsumedHackerNewsItemStatus,
+  GeneratedPost,
+  GeneratedPostIndexItem,
+} from "./generated-post-types";
 
 const dataDirectory = path.join(process.cwd(), "data", "generated-posts");
 const postDirectory = path.join(dataDirectory, "posts");
 const indexPath = path.join(dataDirectory, "index.json");
+const consumedHackerNewsItemsPath = path.join(
+  dataDirectory,
+  "consumed-hn-items.json",
+);
 const publicImageDirectory = path.join(process.cwd(), "public", "generated-posts");
 
 export async function readPostIndex(): Promise<GeneratedPostIndexItem[]> {
@@ -53,6 +62,47 @@ export async function saveGeneratedPost(post: GeneratedPost): Promise<void> {
   await writeJsonAtomic(indexPath, nextIndex);
 }
 
+export async function readConsumedHackerNewsItems(): Promise<
+  ConsumedHackerNewsItem[]
+> {
+  try {
+    const file = await readFile(consumedHackerNewsItemsPath, "utf8");
+
+    return JSON.parse(file) as ConsumedHackerNewsItem[];
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+export async function markConsumedHackerNewsItem({
+  hnItemId,
+  sourceUrl,
+  status,
+}: {
+  hnItemId: number;
+  sourceUrl: string;
+  status: ConsumedHackerNewsItemStatus;
+}): Promise<void> {
+  const consumed = await readConsumedHackerNewsItems();
+  const item: ConsumedHackerNewsItem = {
+    hnItemId,
+    sourceUrl,
+    status,
+    consumedAt: new Date().toISOString(),
+  };
+  const nextItems = [
+    item,
+    ...consumed.filter((current) => current.hnItemId !== hnItemId),
+  ].sort((a, b) => b.consumedAt.localeCompare(a.consumedAt));
+
+  await mkdir(dataDirectory, { recursive: true });
+  await writeJsonAtomic(consumedHackerNewsItemsPath, nextItems);
+}
+
 export async function saveGeneratedPostImage(
   id: string,
   base64Image: string,
@@ -94,6 +144,7 @@ function toIndexItem(post: GeneratedPost): GeneratedPostIndexItem {
     sourceScore: post.source.sourceScore,
     sourceComments: post.source.sourceComments,
     contentModel: post.meta.contentModel,
+    topics: post.generated.topics,
   };
 }
 

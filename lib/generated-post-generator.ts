@@ -1,5 +1,7 @@
 import {
   generatedPostImagePublicPath,
+  markConsumedHackerNewsItem,
+  readConsumedHackerNewsItems,
   readPostIndex,
   saveGeneratedPost,
   saveGeneratedPostImage,
@@ -11,22 +13,47 @@ import {
   generatePostImage,
   getAzureModelNames,
 } from "./azure-openai";
-import { fetchUnusedHackerNewsStories } from "./hacker-news";
+import { canonicalizeSourceUrl, fetchUnusedHackerNewsStories } from "./hacker-news";
 
 export async function generateHackerNewsPost(): Promise<GeneratedPostIndexItem> {
   const index = await readPostIndex();
-  const usedItemIds = new Set(index.map((post) => post.hnItemId));
+  const consumedItems = await readConsumedHackerNewsItems();
+  const usedItemIds = new Set([
+    ...index.map((post) => post.hnItemId),
+    ...consumedItems.map((item) => item.hnItemId),
+  ]);
+  const usedSourceUrls = new Set(
+    [
+      ...index.map((post) => canonicalizeSourceUrl(post.sourceUrl)),
+      ...consumedItems.map((item) => item.sourceUrl),
+    ].filter((sourceUrl): sourceUrl is string => Boolean(sourceUrl)),
+  );
 
   for await (const { story, articlePreview } of fetchUnusedHackerNewsStories(
     usedItemIds,
+    usedSourceUrls,
   )) {
+    const sourceUrl =
+      canonicalizeSourceUrl(story.url) ??
+      `https://news.ycombinator.com/item?id=${story.id}`;
+
     if (!articlePreview.text) {
+      await markConsumedHackerNewsItem({
+        hnItemId: story.id,
+        sourceUrl,
+        status: "no_article_text",
+      });
       continue;
     }
 
     const sourceQuality = await evaluateSourceQuality(story, articlePreview);
 
     if (!sourceQuality.accepted) {
+      await markConsumedHackerNewsItem({
+        hnItemId: story.id,
+        sourceUrl,
+        status: "rejected_quality",
+      });
       continue;
     }
 
@@ -44,7 +71,7 @@ export async function generateHackerNewsPost(): Promise<GeneratedPostIndexItem> 
         type: "hackernews",
         hnItemId: story.id,
         hnUrl: `https://news.ycombinator.com/item?id=${story.id}`,
-        sourceUrl: story.url ?? `https://news.ycombinator.com/item?id=${story.id}`,
+        sourceUrl,
         sourceTitle: story.title,
         sourceBy: story.by,
         sourceScore: story.score ?? 0,
@@ -63,6 +90,11 @@ export async function generateHackerNewsPost(): Promise<GeneratedPostIndexItem> 
     };
 
     await saveGeneratedPost(post);
+    await markConsumedHackerNewsItem({
+      hnItemId: story.id,
+      sourceUrl,
+      status: "generated",
+    });
 
     return {
       id: post.id,
@@ -78,6 +110,7 @@ export async function generateHackerNewsPost(): Promise<GeneratedPostIndexItem> 
       sourceScore: post.source.sourceScore,
       sourceComments: post.source.sourceComments,
       contentModel: post.meta.contentModel,
+      topics: post.generated.topics,
     };
   }
 

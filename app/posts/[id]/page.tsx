@@ -52,11 +52,17 @@ export default async function PostPage({ params }: PostPageProps) {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--app-muted)]">
-            <span>@HackerNewsAI</span>
+            <span>@AIGen</span>
             <span>·</span>
-            <span>{post.source.sourceScore} points</span>
-            <span>·</span>
-            <span>{post.source.sourceComments} comments</span>
+            <span>Hacker News source</span>
+            {post.generated.topics.map((topic) => (
+              <span
+                key={topic}
+                className="rounded-full bg-[var(--app-bg)] px-3 py-1 text-sm font-semibold text-[var(--app-muted-strong)]"
+              >
+                {topic}
+              </span>
+            ))}
           </div>
 
           <h2 className="mt-4 text-3xl font-bold leading-tight tracking-[0] sm:text-4xl">

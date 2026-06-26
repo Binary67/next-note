@@ -1,11 +1,15 @@
 "use client";
 
-import type { GeneratedPostIndexItem } from "@/lib/generated-post-types";
+import {
+  generatedPostTopics,
+  type GeneratedPostIndexItem,
+  type GeneratedPostTopic,
+} from "@/lib/generated-post-types";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-type FeedTab = "Latest" | "Hacker News" | "Saved";
+type FeedTab = "For You" | "Latest" | "Saved";
 
 type InteractionState = {
   liked?: boolean;
@@ -14,24 +18,26 @@ type InteractionState = {
   bookmarked?: boolean;
 };
 
-const tabs: FeedTab[] = ["Latest", "Hacker News", "Saved"];
+const tabs: FeedTab[] = ["For You", "Latest", "Saved"];
+const topicPreferenceStorageKey = "aigen-topic-preferences";
+const topicPreferenceStorageEvent = "aigen-topic-preferences-updated";
 
 const navItems = [
   { label: "Home", icon: HomeIcon },
-  { label: "Sources", icon: SearchIcon },
-  { label: "Agents", icon: SparkIcon },
-  { label: "Alerts", icon: BellIcon },
+  { label: "Explore", icon: SearchIcon },
+  { label: "Topics", icon: SparkIcon },
+  { label: "Saved", icon: BookmarkIcon },
   { label: "Profile", icon: UserIcon },
 ];
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<FeedTab>("Latest");
+  const [activeTab, setActiveTab] = useState<FeedTab>("For You");
   const [posts, setPosts] = useState<GeneratedPostIndexItem[]>([]);
   const [interactions, setInteractions] = useState<
     Record<string, InteractionState>
   >({});
   const [isLoading, setIsLoading] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const selectedTopics = useStoredTopicPreferences();
   const [panelMessage, setPanelMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -78,42 +84,12 @@ export default function Home() {
       return posts.filter((post) => interactions[post.id]?.bookmarked);
     }
 
+    if (activeTab === "For You") {
+      return rankPostsForTopics(posts, selectedTopics);
+    }
+
     return posts;
-  }, [activeTab, interactions, posts]);
-
-  async function handleGenerate(): Promise<void> {
-    if (isGenerating) {
-      return;
-    }
-
-    setIsGenerating(true);
-    setPanelMessage(null);
-
-    try {
-      const response = await fetch("/api/posts/generate", { method: "POST" });
-      const payload = (await response.json()) as {
-        post?: GeneratedPostIndexItem;
-        error?: string;
-      };
-
-      if (!response.ok || !payload.post) {
-        throw new Error(payload.error ?? "Unable to generate post.");
-      }
-
-      setPosts((current) => [
-        payload.post as GeneratedPostIndexItem,
-        ...current.filter((post) => post.id !== payload.post?.id),
-      ]);
-      setActiveTab("Latest");
-      setPanelMessage("Generated a new Hacker News post.");
-    } catch (error) {
-      setPanelMessage(
-        error instanceof Error ? error.message : "Unable to generate post.",
-      );
-    } finally {
-      setIsGenerating(false);
-    }
-  }
+  }, [activeTab, interactions, posts, selectedTopics]);
 
   function toggleInteraction(
     postId: string,
@@ -128,12 +104,19 @@ export default function Home() {
     }));
   }
 
+  function toggleTopic(topic: GeneratedPostTopic): void {
+    setActiveTab("For You");
+    writeStoredTopicPreferences(
+      selectedTopics.includes(topic)
+        ? selectedTopics.filter((selectedTopic) => selectedTopic !== topic)
+        : [...selectedTopics, topic],
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[var(--app-bg)] text-[var(--app-text)]">
       <div className="mx-auto flex min-h-screen w-full max-w-[1360px] lg:px-5 xl:px-6">
         <DesktopSidebar
-          isGenerating={isGenerating}
-          onGenerate={handleGenerate}
           onSelect={setPanelMessage}
         />
 
@@ -143,6 +126,10 @@ export default function Home() {
             onProfile={() => setPanelMessage("Profile preview opened")}
           />
           <FeedTabs activeTab={activeTab} onChange={setActiveTab} />
+          <TopicStrip
+            selectedTopics={selectedTopics}
+            onToggleTopic={toggleTopic}
+          />
 
           <div className="pb-28 lg:pb-8">
             {visiblePosts.map((post) => (
@@ -159,30 +146,18 @@ export default function Home() {
               <EmptyFeed
                 activeTab={activeTab}
                 isLoading={isLoading}
-                isGenerating={isGenerating}
-                onGenerate={handleGenerate}
               />
             ) : null}
           </div>
         </section>
 
         <RightRail
-          isGenerating={isGenerating}
           postCount={posts.length}
-          onGenerate={handleGenerate}
+          selectedTopics={selectedTopics}
+          onToggleTopic={toggleTopic}
           onSelect={setPanelMessage}
         />
       </div>
-
-      <button
-        className="fixed bottom-24 right-5 z-30 flex size-14 items-center justify-center rounded-full bg-[var(--app-blue)] text-white shadow-[0_16px_34px_rgba(0,113,227,0.28)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50 lg:hidden"
-        type="button"
-        aria-label="Generate post"
-        disabled={isGenerating}
-        onClick={handleGenerate}
-      >
-        <SparkIcon className="size-6" />
-      </button>
 
       <BottomNav onSelect={setPanelMessage} />
 
@@ -257,15 +232,30 @@ function FeedTabs({
   );
 }
 
-function DesktopSidebar({
-  isGenerating,
-  onGenerate,
-  onSelect,
+function TopicStrip({
+  selectedTopics,
+  onToggleTopic,
 }: {
-  isGenerating: boolean;
-  onGenerate: () => void;
-  onSelect: (message: string) => void;
+  selectedTopics: GeneratedPostTopic[];
+  onToggleTopic: (topic: GeneratedPostTopic) => void;
 }) {
+  return (
+    <div className="app-glass sticky top-[129px] z-20 border-b border-[var(--app-line-soft)] px-4 py-3 lg:top-[61px] lg:px-8 xl:hidden">
+      <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Topic filters">
+        {generatedPostTopics.map((topic) => (
+          <TopicButton
+            key={topic}
+            topic={topic}
+            selected={selectedTopics.includes(topic)}
+            onToggle={onToggleTopic}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DesktopSidebar({ onSelect }: { onSelect: (message: string) => void }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col justify-between py-7 pr-5 lg:flex xl:w-[252px]">
       <div>
@@ -300,15 +290,6 @@ function DesktopSidebar({
             );
           })}
         </nav>
-        <button
-          className="mt-7 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
-          type="button"
-          disabled={isGenerating}
-          onClick={onGenerate}
-        >
-          <SparkIcon className="size-5" />
-          {isGenerating ? "Generating" : "Generate"}
-        </button>
       </div>
 
       <button
@@ -331,14 +312,14 @@ function DesktopSidebar({
 }
 
 function RightRail({
-  isGenerating,
   postCount,
-  onGenerate,
+  selectedTopics,
+  onToggleTopic,
   onSelect,
 }: {
-  isGenerating: boolean;
   postCount: number;
-  onGenerate: () => void;
+  selectedTopics: GeneratedPostTopic[];
+  onToggleTopic: (topic: GeneratedPostTopic) => void;
   onSelect: (message: string) => void;
 }) {
   return (
@@ -347,46 +328,45 @@ function RightRail({
         <section className="p-5">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold">Generation</h2>
+              <h2 className="text-base font-semibold">Tune your feed</h2>
               <p className="mt-1 text-sm leading-5 text-[var(--app-muted)]">
-                Hacker News source feed
+                Select topics to bring them higher in For You.
               </p>
             </div>
             <span className="rounded-full bg-[var(--app-blue-soft)] px-2.5 py-1 text-sm font-semibold text-[var(--app-blue)]">
               {postCount}
             </span>
           </div>
-          <button
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
-            type="button"
-            disabled={isGenerating}
-            onClick={onGenerate}
-          >
-            <SparkIcon className="size-4" />
-            {isGenerating ? "Generating" : "Generate from HN"}
-          </button>
-        </section>
-
-        <section className="border-t border-[var(--app-line-soft)] p-5">
-          <h2 className="mb-4 text-base font-semibold">Source</h2>
-          <div className="space-y-3.5">
-            <SourceRow label="Feed" value="Top stories" />
-            <SourceRow label="Storage" value="Local JSON" />
-            <SourceRow label="Images" value="Saved PNGs" />
+          <div className="flex flex-wrap gap-2" aria-label="Topic preferences">
+            {generatedPostTopics.map((topic) => (
+              <TopicButton
+                key={topic}
+                topic={topic}
+                selected={selectedTopics.includes(topic)}
+                onToggle={onToggleTopic}
+              />
+            ))}
           </div>
         </section>
 
         <section className="border-t border-[var(--app-line-soft)] p-5">
-          <h2 className="text-base font-semibold">Review</h2>
+          <h2 className="text-base font-semibold">Reading mode</h2>
           <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
-            Posts keep their original article and Hacker News discussion links.
+            Posts are published by AIGen and ranked by your selected topics.
+          </p>
+        </section>
+
+        <section className="border-t border-[var(--app-line-soft)] p-5">
+          <h2 className="text-base font-semibold">Sources</h2>
+          <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
+            Each post keeps references to the original article and discussion.
           </p>
           <button
             className="mt-4 flex h-10 w-full items-center justify-center rounded-full border border-[var(--app-line)] bg-white/55 text-sm font-semibold transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)]"
             type="button"
-            onClick={() => onSelect("Review queue opened")}
+            onClick={() => onSelect("Source references appear on each post.")}
           >
-            Open review
+            Learn more
           </button>
         </section>
       </div>
@@ -394,14 +374,28 @@ function RightRail({
   );
 }
 
-function SourceRow({ label, value }: { label: string; value: string }) {
+function TopicButton({
+  topic,
+  selected,
+  onToggle,
+}: {
+  topic: GeneratedPostTopic;
+  selected: boolean;
+  onToggle: (topic: GeneratedPostTopic) => void;
+}) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-sm text-[var(--app-muted)]">{label}</span>
-      <span className="text-sm font-semibold text-[var(--app-text)]">
-        {value}
-      </span>
-    </div>
+    <button
+      className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] ${
+        selected
+          ? "bg-[var(--app-blue)] text-white shadow-[0_8px_20px_rgba(0,113,227,0.18)]"
+          : "bg-white/70 text-[var(--app-muted-strong)] ring-1 ring-[var(--app-line-soft)] hover:bg-white hover:text-[var(--app-text)]"
+      }`}
+      type="button"
+      aria-pressed={selected}
+      onClick={() => onToggle(topic)}
+    >
+      {topic}
+    </button>
   );
 }
 
@@ -416,28 +410,24 @@ function PostCard({
   onToggle: (postId: string, key: keyof InteractionState) => void;
   onMore: () => void;
 }) {
-  const likes =
-    Math.max(0, Math.round(post.sourceScore / 2)) +
-    (interactions.liked ? 1 : 0);
-  const comments = post.sourceComments + (interactions.commented ? 1 : 0);
-  const reposts =
-    Math.max(0, Math.round(post.sourceComments / 5)) +
-    (interactions.reposted ? 1 : 0);
+  const likes = interactions.liked ? 1 : 0;
+  const comments = interactions.commented ? 1 : 0;
+  const reposts = interactions.reposted ? 1 : 0;
 
   return (
     <article className="feed-enter border-b border-[var(--app-line-soft)] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar initials="HN" />
+          <Avatar initials="AI" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-semibold leading-5">@HackerNewsAI</span>
+              <span className="font-semibold leading-5">@AIGen</span>
               <span className="text-sm text-[var(--app-muted)]">
                 {formatRelativeTime(post.createdAt)}
               </span>
             </div>
             <div className="mt-1 truncate text-sm text-[var(--app-muted)]">
-              Generated from Hacker News
+              Hacker News source
             </div>
           </div>
         </div>
@@ -475,16 +465,14 @@ function PostCard({
       </Link>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(0,113,227,0.12)] bg-[var(--app-blue-soft)] px-3 py-1 text-sm font-semibold text-[var(--app-blue)]">
-          <SparkIcon className="size-4" />
-          Generated by {post.contentModel}
-        </span>
-        <span className="rounded-full bg-[var(--app-bg)] px-3 py-1 text-sm font-medium text-[var(--app-muted-strong)]">
-          {formatCount(post.sourceScore)} HN points
-        </span>
-        <span className="rounded-full bg-[var(--app-bg)] px-3 py-1 text-sm font-medium text-[var(--app-muted-strong)]">
-          {formatCount(post.sourceComments)} comments
-        </span>
+        {post.topics.map((topic) => (
+          <span
+            key={topic}
+            className="rounded-full bg-[var(--app-bg)] px-3 py-1 text-sm font-medium text-[var(--app-muted-strong)]"
+          >
+            {topic}
+          </span>
+        ))}
         <SourceLink href={post.sourceUrl}>Original</SourceLink>
         <SourceLink href={post.hnUrl}>Discussion</SourceLink>
       </div>
@@ -493,7 +481,7 @@ function PostCard({
         <ActionButton
           label="Like"
           active={Boolean(interactions.liked)}
-          count={formatCount(likes)}
+          count={likes ? formatCount(likes) : undefined}
           onClick={() => onToggle(post.id, "liked")}
         >
           <HeartIcon className="size-5" filled={Boolean(interactions.liked)} />
@@ -501,7 +489,7 @@ function PostCard({
         <ActionButton
           label="Comment"
           active={Boolean(interactions.commented)}
-          count={formatCount(comments)}
+          count={comments ? formatCount(comments) : undefined}
           onClick={() => onToggle(post.id, "commented")}
         >
           <CommentIcon className="size-5" />
@@ -509,7 +497,7 @@ function PostCard({
         <ActionButton
           label="Repost"
           active={Boolean(interactions.reposted)}
-          count={formatCount(reposts)}
+          count={reposts ? formatCount(reposts) : undefined}
           onClick={() => onToggle(post.id, "reposted")}
         >
           <RepeatIcon className="size-5" />
@@ -551,19 +539,15 @@ function SourceLink({
 function EmptyFeed({
   activeTab,
   isLoading,
-  isGenerating,
-  onGenerate,
 }: {
   activeTab: FeedTab;
   isLoading: boolean;
-  isGenerating: boolean;
-  onGenerate: () => void;
 }) {
   const title = isLoading
     ? "Loading posts"
     : activeTab === "Saved"
       ? "No saved posts"
-      : "No generated posts";
+      : "No posts yet";
 
   return (
     <div className="px-6 py-20 text-center">
@@ -574,19 +558,8 @@ function EmptyFeed({
       <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[var(--app-muted)]">
         {activeTab === "Saved"
           ? "Bookmarked posts will stay in this local view."
-          : "Generate the first Hacker News rewrite for this local feed."}
+          : "New AIGen posts will appear here when they are published."}
       </p>
-      {activeTab !== "Saved" ? (
-        <button
-          className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
-          type="button"
-          disabled={isLoading || isGenerating}
-          onClick={onGenerate}
-        >
-          <SparkIcon className="size-4" />
-          {isGenerating ? "Generating" : "Generate post"}
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -701,6 +674,105 @@ function ActionSheet({
   );
 }
 
+function useStoredTopicPreferences(): GeneratedPostTopic[] {
+  const snapshot = useSyncExternalStore(
+    subscribeToTopicPreferenceChanges,
+    readTopicPreferenceSnapshot,
+    readEmptyTopicPreferenceSnapshot,
+  );
+
+  return useMemo(() => parseTopicPreferenceSnapshot(snapshot), [snapshot]);
+}
+
+function subscribeToTopicPreferenceChanges(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  const handleChange = () => {
+    onStoreChange();
+  };
+
+  window.addEventListener("storage", handleChange);
+  window.addEventListener(topicPreferenceStorageEvent, handleChange);
+
+  return () => {
+    window.removeEventListener("storage", handleChange);
+    window.removeEventListener(topicPreferenceStorageEvent, handleChange);
+  };
+}
+
+function readTopicPreferenceSnapshot(): string {
+  if (typeof window === "undefined") {
+    return "[]";
+  }
+
+  return window.localStorage.getItem(topicPreferenceStorageKey) ?? "[]";
+}
+
+function readEmptyTopicPreferenceSnapshot(): string {
+  return "[]";
+}
+
+function writeStoredTopicPreferences(topics: GeneratedPostTopic[]): void {
+  window.localStorage.setItem(topicPreferenceStorageKey, JSON.stringify(topics));
+  window.dispatchEvent(new Event(topicPreferenceStorageEvent));
+}
+
+function parseTopicPreferenceSnapshot(snapshot: string): GeneratedPostTopic[] {
+  try {
+    const parsedTopics = JSON.parse(snapshot) as unknown;
+
+    if (Array.isArray(parsedTopics)) {
+      return parsedTopics.filter(isGeneratedPostTopic);
+    }
+  } catch {
+    return [];
+  }
+
+  return [];
+}
+
+function rankPostsForTopics(
+  posts: GeneratedPostIndexItem[],
+  selectedTopics: GeneratedPostTopic[],
+): GeneratedPostIndexItem[] {
+  if (selectedTopics.length === 0) {
+    return posts;
+  }
+
+  return [...posts].sort((left, right) => {
+    const leftScore = countTopicMatches(left, selectedTopics);
+    const rightScore = countTopicMatches(right, selectedTopics);
+
+    if (leftScore !== rightScore) {
+      return rightScore - leftScore;
+    }
+
+    const createdAtComparison = right.createdAt.localeCompare(left.createdAt);
+
+    if (createdAtComparison !== 0) {
+      return createdAtComparison;
+    }
+
+    return left.id.localeCompare(right.id);
+  });
+}
+
+function countTopicMatches(
+  post: GeneratedPostIndexItem,
+  selectedTopics: GeneratedPostTopic[],
+): number {
+  return post.topics.filter((topic) => selectedTopics.includes(topic)).length;
+}
+
+function isGeneratedPostTopic(value: unknown): value is GeneratedPostTopic {
+  return (
+    typeof value === "string" &&
+    (generatedPostTopics as readonly string[]).includes(value)
+  );
+}
+
 function formatCount(count: number): string {
   if (count >= 1000) {
     return `${(count / 1000).toFixed(count >= 10000 ? 0 : 1)}k`;
@@ -767,21 +839,6 @@ function SearchIcon({ className }: { className?: string }) {
         fill="none"
         stroke="currentColor"
         strokeLinecap="round"
-        strokeWidth="2"
-      />
-    </svg>
-  );
-}
-
-function BellIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
         strokeWidth="2"
       />
     </svg>

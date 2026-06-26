@@ -23,6 +23,7 @@ const maxArticleTextLength = 30000;
 
 export async function* fetchUnusedHackerNewsStories(
   usedItemIds: Set<number>,
+  usedSourceUrls: Set<string>,
 ): AsyncGenerator<{ story: HackerNewsStory; articlePreview: ArticlePreview }> {
   const ids = await fetchJson<number[]>(`${hackerNewsBaseUrl}/topstories.json`);
 
@@ -39,10 +40,50 @@ export async function* fetchUnusedHackerNewsStories(
       continue;
     }
 
+    const sourceUrl = canonicalizeSourceUrl(item.url);
+
+    if (sourceUrl && usedSourceUrls.has(sourceUrl)) {
+      continue;
+    }
+
     yield {
       story: item,
       articlePreview: await fetchArticlePreview(item.url),
     };
+  }
+}
+
+export function canonicalizeSourceUrl(value: string | undefined): string | undefined {
+  const sourceUrl = value?.trim();
+
+  if (!sourceUrl) {
+    return undefined;
+  }
+
+  try {
+    const url = new URL(sourceUrl);
+    const searchParams = new URLSearchParams();
+
+    url.protocol = url.protocol.toLowerCase();
+    url.hostname = url.hostname.toLowerCase();
+    url.hash = "";
+
+    if (url.pathname.length > 1) {
+      url.pathname = url.pathname.replace(/\/+$/, "");
+    }
+
+    Array.from(url.searchParams.entries())
+      .filter(([key]) => !isTrackingSearchParam(key))
+      .sort(([left], [right]) => left.localeCompare(right))
+      .forEach(([key, currentValue]) => {
+        searchParams.append(key, currentValue);
+      });
+
+    url.search = searchParams.toString();
+
+    return url.toString();
+  } catch {
+    return sourceUrl;
   }
 }
 
@@ -98,6 +139,16 @@ function isUsableStory(item: HackerNewsStory | null): item is HackerNewsStory {
       item.url &&
       !("deleted" in item) &&
       !("dead" in item),
+  );
+}
+
+function isTrackingSearchParam(key: string): boolean {
+  const normalizedKey = key.toLowerCase();
+
+  return (
+    normalizedKey.startsWith("utm_") ||
+    normalizedKey === "fbclid" ||
+    normalizedKey === "gclid"
   );
 }
 
