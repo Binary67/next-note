@@ -5,10 +5,13 @@ import type {
   ConsumedHackerNewsItemStatus,
   GeneratedPost,
   GeneratedPostIndexItem,
+  PostCommentMessage,
+  PostCommentThread,
 } from "./generated-post-types";
 
 const dataDirectory = path.join(process.cwd(), "data", "generated-posts");
 const postDirectory = path.join(dataDirectory, "posts");
+const commentDirectory = path.join(dataDirectory, "comments");
 const indexPath = path.join(dataDirectory, "index.json");
 const consumedHackerNewsItemsPath = path.join(
   dataDirectory,
@@ -60,6 +63,68 @@ export async function saveGeneratedPost(post: GeneratedPost): Promise<void> {
 
   await mkdir(dataDirectory, { recursive: true });
   await writeJsonAtomic(indexPath, nextIndex);
+}
+
+export async function readPostCommentThreads(
+  postId: string,
+): Promise<PostCommentThread[]> {
+  try {
+    const file = await readFile(commentPath(postId), "utf8");
+    const threads = JSON.parse(file) as PostCommentThread[];
+
+    return sortCommentThreads(threads);
+  } catch (error) {
+    if (isMissingFileError(error)) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+export async function savePostCommentThread(
+  thread: PostCommentThread,
+): Promise<void> {
+  await mkdir(commentDirectory, { recursive: true });
+
+  const threads = await readPostCommentThreads(thread.postId);
+  const nextThreads = sortCommentThreads([
+    thread,
+    ...threads.filter((item) => item.id !== thread.id),
+  ]);
+
+  await writeJsonAtomic(commentPath(thread.postId), nextThreads);
+}
+
+export async function appendPostCommentThreadMessages({
+  postId,
+  threadId,
+  messages,
+}: {
+  postId: string;
+  threadId: string;
+  messages: PostCommentMessage[];
+}): Promise<PostCommentThread | null> {
+  const threads = await readPostCommentThreads(postId);
+  const thread = threads.find((item) => item.id === threadId);
+
+  if (!thread) {
+    return null;
+  }
+
+  const nextThread: PostCommentThread = {
+    ...thread,
+    messages: [...thread.messages, ...messages],
+  };
+  const nextThreads = sortCommentThreads([
+    nextThread,
+    ...threads.filter((item) => item.id !== threadId),
+  ]);
+
+  await mkdir(commentDirectory, { recursive: true });
+  await writeJsonAtomic(commentPath(postId), nextThreads);
+
+  return sortCommentThreads([nextThread])[0];
 }
 
 export async function readConsumedHackerNewsItems(): Promise<
@@ -127,6 +192,31 @@ function generatedPostImageDiskPath(id: string): string {
 
 function postPath(id: string): string {
   return path.join(postDirectory, `${id}.json`);
+}
+
+function commentPath(postId: string): string {
+  return path.join(commentDirectory, `${postId}.json`);
+}
+
+function sortCommentThreads(
+  threads: PostCommentThread[],
+): PostCommentThread[] {
+  return threads
+    .map((thread) => ({
+      ...thread,
+      messages: [...thread.messages].sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt),
+      ),
+    }))
+    .sort((a, b) =>
+      getThreadActivityAt(b).localeCompare(getThreadActivityAt(a)),
+    );
+}
+
+function getThreadActivityAt(thread: PostCommentThread): string {
+  const lastMessage = thread.messages[thread.messages.length - 1];
+
+  return lastMessage?.createdAt ?? thread.createdAt;
 }
 
 function toIndexItem(post: GeneratedPost): GeneratedPostIndexItem {

@@ -2,7 +2,10 @@ import dotenv from "dotenv";
 import path from "node:path";
 import {
   generatedPostTopics,
+  type GeneratedPost,
   type GeneratedPostTopic,
+  type PostCommentCitation,
+  type PostCommentMessage,
 } from "./generated-post-types";
 import type { ArticlePreview, HackerNewsStory } from "./hacker-news";
 
@@ -21,6 +24,11 @@ type SourceQuality = {
   confidence: number;
   reason: string;
   matchedPreferredTopics: GeneratedPostTopic[];
+};
+
+type GeneratedCommentReply = {
+  body: string;
+  citations: PostCommentCitation[];
 };
 
 let envLoaded = false;
@@ -217,6 +225,69 @@ export async function evaluateSourceQuality(
   return validateSourceQuality(JSON.parse(content));
 }
 
+export async function generatePostCommentReply(
+  post: GeneratedPost,
+  messages: PostCommentMessage[],
+): Promise<GeneratedCommentReply> {
+  const env = loadAzureEnv();
+  const response = await fetch(new URL("responses", env.chatEndpoint), {
+    method: "POST",
+    headers: azureHeaders(env.chatApiKey),
+    body: JSON.stringify({
+      model: env.chatDeployment,
+      instructions:
+        "You reply to reader comments on an AI-published technology briefing. Answer from the supplied post context and discussion messages first. Use web search only when the reader asks for outside, newer, or more detailed information that is not available in the post. Do not invent facts, quotes, numbers, or source details. If neither the post nor web results contain enough information to answer, say what can and cannot be determined. Keep replies reader-facing and do not mention models, prompts, storage, tools, or backend implementation.",
+      input: JSON.stringify({
+        task: "Reply to the latest reader comment using the post context.",
+        responseGuidance: [
+          "Answer directly and concisely.",
+          "Use two to four short paragraphs when useful.",
+          "Connect the answer back to the article context.",
+          "Search the web only when the thread needs outside or current context.",
+          "When web search informs the answer, rely on search-backed facts and keep the cited sources focused.",
+          "Do not tell the reader to check the original source for basic details already present in the post.",
+        ],
+        post: {
+          title: post.generated.title,
+          description: post.generated.description,
+          body: truncateSourceText(post.generated.body, 16000),
+          topics: post.generated.topics,
+          sourceTitle: post.source.sourceTitle,
+          sourceUrl: post.source.sourceUrl,
+          discussionUrl: post.source.hnUrl,
+        },
+        discussion: messages.map((message) => ({
+          role: message.role,
+          body: truncateSourceText(message.body, 2000),
+        })),
+      }),
+      tools: [{ type: "web_search" }],
+      store: false,
+    }),
+  });
+
+  if (!response.ok) {
+    const detail = await readErrorDetail(response);
+
+    throw new Error(
+      `Azure OpenAI comment reply failed with ${response.status}${detail}.`,
+    );
+  }
+
+  const payload = (await response.json()) as ResponsesPayload;
+  const output = extractResponseOutput(payload);
+  const content = output.text?.trim();
+
+  if (!content) {
+    throw new Error("Azure OpenAI comment reply returned no content.");
+  }
+
+  return {
+    body: content,
+    citations: output.citations,
+  };
+}
+
 export async function generatePostImage(imagePrompt: string): Promise<string> {
   const env = loadAzureEnv();
   const url = new URL("/openai/v1/images/generations", env.imageEndpoint);
@@ -299,19 +370,62 @@ type ResponsesPayload = {
     content?: Array<{
       type?: string;
       text?: string;
+      annotations?: Array<{
+        type?: string;
+        title?: string;
+        url?: string;
+      }>;
     }>;
   }>;
 };
 
 function extractResponseText(payload: ResponsesPayload): string | undefined {
-  if (payload.output_text) {
-    return payload.output_text;
-  }
+  return extractResponseOutput(payload).text;
+}
 
-  return payload.output
-    ?.flatMap((item) => item.content ?? [])
-    .find((content) => content.type === "output_text" && content.text)
-    ?.text;
+function extractResponseOutput(payload: ResponsesPayload): {
+  text?: string;
+  citations: PostCommentCitation[];
+} {
+  const content = payload.output?.flatMap((item) => item.content ?? []) ?? [];
+  const text =
+    payload.output_text ??
+    content
+      .filter((item) => item.type === "output_text" && item.text)
+      .map((item) => item.text)
+      .join("\n")
+      .trim();
+
+  return {
+    text: text || undefined,
+    citations: extractUrlCitations(content),
+  };
+}
+
+function extractUrlCitations(
+  content: NonNullable<
+    NonNullable<ResponsesPayload["output"]>[number]["content"]
+  >,
+): PostCommentCitation[] {
+  const citations = content.flatMap((item) => item.annotations ?? []);
+  const seenUrls = new Set<string>();
+
+  return citations.flatMap((citation) => {
+    const url = citation.url?.trim();
+
+    if (citation.type !== "url_citation" || !url || seenUrls.has(url)) {
+      return [];
+    }
+
+    seenUrls.add(url);
+
+    return [
+      {
+        title: citation.title?.trim() || url,
+        url,
+      },
+    ];
+  });
 }
 
 async function readErrorDetail(response: Response): Promise<string> {

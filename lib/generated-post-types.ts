@@ -45,6 +45,26 @@ export type GeneratedPost = {
   meta: GeneratedPostMeta;
 };
 
+export type PostCommentMessage = {
+  id: string;
+  role: "user" | "assistant";
+  body: string;
+  createdAt: string;
+  citations?: PostCommentCitation[];
+};
+
+export type PostCommentCitation = {
+  title: string;
+  url: string;
+};
+
+export type PostCommentThread = {
+  id: string;
+  postId: string;
+  createdAt: string;
+  messages: PostCommentMessage[];
+};
+
 export type GeneratedPostIndexItem = {
   id: string;
   title: string;

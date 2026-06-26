@@ -7,13 +7,13 @@ import {
 } from "@/lib/generated-post-types";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 type FeedTab = "For You" | "Latest" | "Saved";
 
 type InteractionState = {
   liked?: boolean;
-  commented?: boolean;
   reposted?: boolean;
   bookmarked?: boolean;
 };
@@ -65,6 +65,7 @@ const navItems = [
 ];
 
 export default function Home() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<FeedTab>("For You");
   const [posts, setPosts] = useState<GeneratedPostIndexItem[]>([]);
   const [interactions, setInteractions] = useState<
@@ -211,6 +212,7 @@ export default function Home() {
                 post={post}
                 interactions={interactions[post.id] ?? {}}
                 onToggle={toggleInteraction}
+                onComment={() => router.push(`/posts/${post.id}#discussion`)}
                 onMore={() => setPanelMessage(`${post.title} menu opened`)}
               />
             ))}
@@ -491,15 +493,16 @@ function PostCard({
   post,
   interactions,
   onToggle,
+  onComment,
   onMore,
 }: {
   post: GeneratedPostIndexItem;
   interactions: InteractionState;
   onToggle: (postId: string, key: keyof InteractionState) => void;
+  onComment: () => void;
   onMore: () => void;
 }) {
   const likes = interactions.liked ? 1 : 0;
-  const comments = interactions.commented ? 1 : 0;
   const reposts = interactions.reposted ? 1 : 0;
 
   return (
@@ -576,9 +579,7 @@ function PostCard({
         </ActionButton>
         <ActionButton
           label="Comment"
-          active={Boolean(interactions.commented)}
-          count={comments ? formatCount(comments) : undefined}
-          onClick={() => onToggle(post.id, "commented")}
+          onClick={onComment}
         >
           <CommentIcon className="size-5" />
         </ActionButton>
@@ -1084,8 +1085,7 @@ function getPostInteractionPreferenceSignal(
   return Math.min(
     (interactions.bookmarked ? 0.9 : 0) +
       (interactions.liked ? 0.65 : 0) +
-      (interactions.reposted ? 0.45 : 0) +
-      (interactions.commented ? 0.35 : 0),
+      (interactions.reposted ? 0.45 : 0),
     1,
   );
 }
@@ -1100,8 +1100,7 @@ function getPostInteractionAffinity(
   return Math.min(
     (interactions.bookmarked ? 1 : 0) +
       (interactions.liked ? 0.75 : 0) +
-      (interactions.reposted ? 0.5 : 0) +
-      (interactions.commented ? 0.35 : 0),
+      (interactions.reposted ? 0.5 : 0),
     1,
   );
 }

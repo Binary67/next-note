@@ -1,7 +1,11 @@
-import { readGeneratedPost } from "@/lib/generated-post-store";
+import {
+  readGeneratedPost,
+  readPostCommentThreads,
+} from "@/lib/generated-post-store";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import PostDiscussion from "./post-discussion";
 
 type PostPageProps = {
   params: Promise<{ id: string }>;
@@ -15,6 +19,7 @@ export default async function PostPage({ params }: PostPageProps) {
     notFound();
   }
 
+  const commentThreads = await readPostCommentThreads(id);
   const paragraphs = post.generated.body
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
@@ -77,6 +82,12 @@ export default async function PostPage({ params }: PostPageProps) {
               <p key={paragraph}>{paragraph}</p>
             ))}
           </div>
+
+          <PostDiscussion
+            key={post.id}
+            postId={post.id}
+            initialThreads={commentThreads}
+          />
 
           <section className="mt-10 border-t border-[var(--app-line)] pt-6">
             <h3 className="text-sm font-bold uppercase tracking-[0.08em] text-[var(--app-muted)]">
