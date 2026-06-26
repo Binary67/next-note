@@ -74,26 +74,29 @@ export default function PostDiscussion({
   return (
     <section
       id="discussion"
-      className="mt-10 scroll-mt-24 border-t border-[var(--app-line)] pt-6"
+      className="mt-10 scroll-mt-24 border-t border-[var(--app-line-soft)] pt-8"
     >
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h3 className="text-sm font-bold uppercase tracking-[0.08em] text-[var(--app-muted)]">
+          <h2 className="text-base font-semibold text-[var(--app-text)]">
             Discussion
-          </h3>
-          <p className="mt-1 text-sm text-[var(--app-muted)]">
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-[var(--app-muted)]">
             {formatThreadCount(threads.length)}
           </p>
         </div>
       </div>
 
-      <form className="mt-4" onSubmit={handleSubmit}>
+      <form
+        className="mt-5 rounded-[22px] bg-[var(--app-bg)] p-3 ring-1 ring-[var(--app-line-soft)]"
+        onSubmit={handleSubmit}
+      >
         <label className="sr-only" htmlFor="post-comment">
           Start a discussion thread
         </label>
         <textarea
           id="post-comment"
-          className="min-h-28 w-full resize-none rounded-[18px] border border-[var(--app-line)] bg-white px-4 py-3 text-base leading-7 text-[var(--app-text)] outline-none transition placeholder:text-[var(--app-muted)] focus:border-[var(--app-blue)] focus:ring-4 focus:ring-[rgba(0,102,204,0.12)] disabled:opacity-70"
+          className="min-h-28 w-full resize-none rounded-[18px] border border-transparent bg-white px-4 py-3 text-base leading-7 text-[var(--app-text)] outline-none transition placeholder:text-[var(--app-muted)] focus:border-[var(--app-blue)] focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] disabled:opacity-70"
           maxLength={1200}
           placeholder="Start a new thread"
           value={body}
@@ -108,7 +111,7 @@ export default function PostDiscussion({
             {error ?? (isSubmitting ? "Replying" : "")}
           </p>
           <button
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-[var(--app-blue)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--app-blue-strong)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.16)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-[var(--app-blue)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--app-blue-hover)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.16)] disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
             disabled={!trimmedBody || isSubmitting}
           >
@@ -120,7 +123,7 @@ export default function PostDiscussion({
       <div className="mt-6 border-t border-[var(--app-line-soft)]">
         {threads.length === 0 ? (
           <p className="py-6 text-sm leading-6 text-[var(--app-muted)]">
-            No comments yet.
+            No threads yet.
           </p>
         ) : (
           threads.map((thread) => (
@@ -236,7 +239,7 @@ function DiscussionThread({
             </div>
             <textarea
               id={`thread-reply-${thread.id}`}
-              className="mt-2 min-h-20 w-full resize-none rounded-[16px] border border-[var(--app-line)] bg-white px-3 py-2 text-sm leading-6 text-[var(--app-text)] outline-none transition placeholder:text-[var(--app-muted)] focus:border-[var(--app-blue)] focus:ring-4 focus:ring-[rgba(0,102,204,0.12)] disabled:opacity-70"
+              className="mt-2 min-h-20 w-full resize-none rounded-[16px] border border-[var(--app-line-soft)] bg-white px-3 py-2 text-sm leading-6 text-[var(--app-text)] outline-none transition placeholder:text-[var(--app-muted)] focus:border-[var(--app-blue)] focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] disabled:opacity-70"
               maxLength={1200}
               placeholder="Reply in this thread"
               value={body}
@@ -245,7 +248,7 @@ function DiscussionThread({
             />
             <div className="mt-2 flex justify-end">
               <button
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-[var(--app-line)] px-4 text-sm font-semibold text-[var(--app-text)] transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-[var(--app-line)] bg-white px-4 text-sm font-semibold text-[var(--app-text)] transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] disabled:cursor-not-allowed disabled:opacity-50"
                 type="submit"
                 disabled={!trimmedBody || isSubmitting}
               >
