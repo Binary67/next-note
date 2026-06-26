@@ -37,6 +37,7 @@ export default function Home() {
     Record<string, InteractionState>
   >({});
   const [isLoading, setIsLoading] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
   const selectedTopics = useStoredTopicPreferences();
   const [panelMessage, setPanelMessage] = useState<string | null>(null);
 
@@ -113,6 +114,44 @@ export default function Home() {
     );
   }
 
+  async function handleGenerate(): Promise<void> {
+    if (isGenerating) {
+      return;
+    }
+
+    setIsGenerating(true);
+    setPanelMessage(null);
+
+    try {
+      const response = await fetch("/api/posts/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ topics: selectedTopics }),
+      });
+      const payload = (await response.json()) as {
+        post?: GeneratedPostIndexItem;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.post) {
+        throw new Error(payload.error ?? "Unable to generate post.");
+      }
+
+      setPosts((current) => [
+        payload.post as GeneratedPostIndexItem,
+        ...current.filter((post) => post.id !== payload.post?.id),
+      ]);
+      setActiveTab("For You");
+      setPanelMessage("Added a new AIGen post.");
+    } catch (error) {
+      setPanelMessage(
+        error instanceof Error ? error.message : "Unable to generate post.",
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-[var(--app-bg)] text-[var(--app-text)]">
       <div className="mx-auto flex min-h-screen w-full max-w-[1360px] lg:px-5 xl:px-6">
@@ -154,7 +193,9 @@ export default function Home() {
         <RightRail
           postCount={posts.length}
           selectedTopics={selectedTopics}
+          isGenerating={isGenerating}
           onToggleTopic={toggleTopic}
+          onGenerate={handleGenerate}
           onSelect={setPanelMessage}
         />
       </div>
@@ -314,12 +355,16 @@ function DesktopSidebar({ onSelect }: { onSelect: (message: string) => void }) {
 function RightRail({
   postCount,
   selectedTopics,
+  isGenerating,
   onToggleTopic,
+  onGenerate,
   onSelect,
 }: {
   postCount: number;
   selectedTopics: GeneratedPostTopic[];
+  isGenerating: boolean;
   onToggleTopic: (topic: GeneratedPostTopic) => void;
+  onGenerate: () => void;
   onSelect: (message: string) => void;
 }) {
   return (
@@ -347,6 +392,15 @@ function RightRail({
               />
             ))}
           </div>
+          <button
+            className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
+            type="button"
+            disabled={isGenerating}
+            onClick={onGenerate}
+          >
+            <SparkIcon className="size-4" />
+            {isGenerating ? "Generating" : "Generate now"}
+          </button>
         </section>
 
         <section className="border-t border-[var(--app-line-soft)] p-5">

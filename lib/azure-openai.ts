@@ -20,6 +20,7 @@ type SourceQuality = {
   category: string;
   confidence: number;
   reason: string;
+  matchedPreferredTopics: GeneratedPostTopic[];
 };
 
 let envLoaded = false;
@@ -36,6 +37,7 @@ export function getAzureModelNames(): { contentModel: string; imageModel: string
 export async function generatePostCopy(
   story: HackerNewsStory,
   articlePreview: ArticlePreview,
+  preferredTopics: GeneratedPostTopic[] = [],
 ): Promise<GeneratedCopy> {
   const env = loadAzureEnv();
   const response = await fetch(new URL("responses", env.chatEndpoint), {
@@ -47,6 +49,11 @@ export async function generatePostCopy(
         "You write self-contained technology briefings for a feed. Use only the supplied source facts and article text. Do not invent names, numbers, claims, quotes, or outcomes. Do not tell readers to open the source for details. Summarize and explain the important information without reproducing long source passages.",
       input: JSON.stringify({
         task: "Create a comprehensive, reader-ready briefing from this Hacker News source.",
+        preferredTopics,
+        preferenceGuidance:
+          preferredTopics.length > 0
+            ? "When the source fits the preferred topics, emphasize the relevant angle without inventing or distorting facts."
+            : undefined,
         outputShape: {
           title: "Feed title, max 80 characters",
           description: "Feed description, max 180 characters",
@@ -127,6 +134,7 @@ export async function generatePostCopy(
 export async function evaluateSourceQuality(
   story: HackerNewsStory,
   articlePreview: ArticlePreview,
+  preferredTopics: GeneratedPostTopic[] = [],
 ): Promise<SourceQuality> {
   const env = loadAzureEnv();
   const response = await fetch(new URL("responses", env.chatEndpoint), {
@@ -138,10 +146,12 @@ export async function evaluateSourceQuality(
         "You are a strict source quality filter for a technology reading feed. Accept only sources with enough concrete, informative material to teach a reader something useful inside the app. Reject clickbait, advertisements, job posts, pure product marketing, meme posts, thin metadata, pages that mainly ask the reader to click elsewhere, and sources with too little readable article text.",
       input: JSON.stringify({
         task: "Decide whether this Hacker News source should be turned into a comprehensive feed post.",
+        preferredTopics,
         acceptanceGuidance: [
           "Accept technical news, engineering writeups, research, policy or business analysis, and substantive product updates.",
           "Reject sources that cannot support a self-contained briefing without speculation.",
           "Be strict when the readable article text is missing or mostly boilerplate.",
+          "If preferred topics are provided, identify which of them the source meaningfully matches. Do not reject an otherwise informative source only because it does not match a preference.",
         ],
         source: {
           hackerNewsTitle: story.title,
@@ -169,8 +179,19 @@ export async function evaluateSourceQuality(
               category: { type: "string" },
               confidence: { type: "number" },
               reason: { type: "string" },
+              matchedPreferredTopics: {
+                type: "array",
+                items: { type: "string", enum: generatedPostTopics },
+                maxItems: 3,
+              },
             },
-            required: ["accepted", "category", "confidence", "reason"],
+            required: [
+              "accepted",
+              "category",
+              "confidence",
+              "reason",
+              "matchedPreferredTopics",
+            ],
           },
         },
       },
@@ -375,6 +396,7 @@ function validateSourceQuality(value: unknown): SourceQuality {
     category: value.category.trim(),
     confidence: value.confidence,
     reason: value.reason.trim(),
+    matchedPreferredTopics: value.matchedPreferredTopics,
   };
 }
 
@@ -386,7 +408,12 @@ function isSourceQuality(value: unknown): value is SourceQuality {
     typeof (value as SourceQuality).category === "string" &&
     typeof (value as SourceQuality).confidence === "number" &&
     Number.isFinite((value as SourceQuality).confidence) &&
-    typeof (value as SourceQuality).reason === "string"
+    typeof (value as SourceQuality).reason === "string" &&
+    Array.isArray((value as SourceQuality).matchedPreferredTopics) &&
+    (value as SourceQuality).matchedPreferredTopics.length <= 3 &&
+    (value as SourceQuality).matchedPreferredTopics.every((topic) =>
+      generatedPostTopics.includes(topic),
+    )
   );
 }
 
