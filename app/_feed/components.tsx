@@ -105,8 +105,8 @@ export function TopicStrip({
   onToggleTopic: (topic: GeneratedPostTopic) => void;
 }) {
   return (
-    <div className="app-glass sticky top-[129px] z-20 border-b border-[var(--app-line-soft)] px-4 py-3 lg:top-[61px] lg:px-8 xl:hidden">
-      <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Topic filters">
+    <div className="app-glass sticky top-[133px] z-20 border-b border-[var(--app-line-soft)] px-4 py-3 lg:top-[65px] lg:px-8 xl:hidden">
+      <div className="flex gap-2 overflow-x-auto px-1 py-1" aria-label="Topic filters">
         {generatedPostTopics.map((topic) => (
           <TopicButton
             key={topic}
@@ -270,7 +270,7 @@ function TopicButton({
       className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] ${
         selected
           ? "bg-[var(--app-blue)] text-white shadow-[0_8px_20px_rgba(0,113,227,0.18)]"
-          : "bg-white/70 text-[var(--app-muted-strong)] ring-1 ring-[var(--app-line-soft)] hover:bg-white hover:text-[var(--app-text)]"
+          : "bg-white text-[var(--app-muted-strong)] ring-1 ring-[var(--app-line-soft)] hover:text-[var(--app-text)]"
       }`}
       type="button"
       aria-pressed={selected}
@@ -492,7 +492,7 @@ export function BottomNav({
 }) {
   return (
     <nav
-      className="app-glass fixed inset-x-0 bottom-0 z-40 border-t border-[var(--app-line-soft)] px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--app-line-soft)] bg-[var(--app-surface)] px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.04)] lg:hidden"
       aria-label="Mobile navigation"
     >
       <div className="mx-auto grid max-w-[520px] grid-cols-5">

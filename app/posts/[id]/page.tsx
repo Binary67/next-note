@@ -93,9 +93,9 @@ export default async function PostPage({ params }: PostPageProps) {
             <h3 className="text-sm font-bold uppercase tracking-[0.08em] text-[var(--app-muted)]">
               Sources
             </h3>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
               <a
-                className="rounded-[18px] border border-[var(--app-line)] p-4 transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
+                className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--app-line)] p-4 transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
                 href={post.source.primaryUrl}
                 rel="noreferrer"
                 target="_blank"
@@ -109,7 +109,7 @@ export default async function PostPage({ params }: PostPageProps) {
               </a>
               {post.source.secondaryUrl ? (
                 <a
-                  className="rounded-[18px] border border-[var(--app-line)] p-4 transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
+                  className="min-w-0 overflow-hidden rounded-[18px] border border-[var(--app-line)] p-4 transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,102,204,0.12)]"
                   href={post.source.secondaryUrl}
                   rel="noreferrer"
                   target="_blank"
@@ -117,7 +117,7 @@ export default async function PostPage({ params }: PostPageProps) {
                   <span className="block text-sm font-bold">
                     {post.source.secondaryLabel ?? "Reference"}
                   </span>
-                  <span className="mt-1 block text-sm text-[var(--app-muted)]">
+                  <span className="mt-1 block truncate text-sm text-[var(--app-muted)]">
                     {post.source.type === "hackernews"
                       ? `Submitted by ${post.source.sourceBy}`
                       : post.source.sourceBy}
