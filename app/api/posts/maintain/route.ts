@@ -1,19 +1,20 @@
-import { generatePost } from "@/lib/generated-post-generator";
+import { maintainGeneratedPosts } from "@/lib/generated-post-maintenance";
 import {
   generatedPostTopics,
   type GeneratedPostTopic,
 } from "@/lib/generated-post-types";
 
-export const maxDuration = 60;
+export const runtime = "nodejs";
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   try {
-    const post = await generatePost(await readPreferredTopics(request));
+    const result = await maintainGeneratedPosts(await readPreferredTopics(request));
 
-    return Response.json({ post });
+    return Response.json(result);
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unable to generate post.";
+      error instanceof Error ? error.message : "Unable to maintain posts.";
 
     return Response.json({ error: message }, { status: 500 });
   }

@@ -3,6 +3,7 @@ import {
   type GeneratedPostIndexItem,
   type GeneratedPostTopic,
 } from "@/lib/generated-post-types";
+import { readAdjacentGeneratedPostTopics } from "@/lib/generated-post-topic-policy";
 import type { InteractionState } from "./types";
 
 const forYouSlotPattern = [
@@ -28,16 +29,6 @@ const topicSpecificityWeight: Record<GeneratedPostTopic, number> = {
   Startups: 0.9,
   Science: 1,
   Business: 0.85,
-};
-
-const adjacentTopics: Record<GeneratedPostTopic, GeneratedPostTopic[]> = {
-  AI: ["Programming", "Science", "Business"],
-  Technology: ["Programming", "AI", "Security", "Science"],
-  Programming: ["AI", "Security", "Technology"],
-  Security: ["Programming", "Business", "Technology"],
-  Startups: ["Business", "AI", "Technology"],
-  Science: ["AI", "Technology", "Programming"],
-  Business: ["Startups", "AI", "Security"],
 };
 
 type TopicProfile = Record<GeneratedPostTopic, number>;
@@ -358,7 +349,7 @@ function buildAdjacentTopicSet(profile: TopicProfile): Set<GeneratedPostTopic> {
       return;
     }
 
-    adjacentTopics[topic].forEach((adjacentTopic) => {
+    readAdjacentGeneratedPostTopics([topic]).forEach((adjacentTopic) => {
       if (profile[adjacentTopic] === 0) {
         topicSet.add(adjacentTopic);
       }

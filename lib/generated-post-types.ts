@@ -101,6 +101,19 @@ export type GeneratedPostIndexItem = {
   topics: GeneratedPostTopic[];
 };
 
+export type GeneratedPostGenerationMode = "preferred" | "adjacent" | "explore";
+
+export type QueuedGeneratedPostIndexItem = GeneratedPostIndexItem & {
+  queuedAt: string;
+  generationMode: GeneratedPostGenerationMode;
+};
+
+export type GeneratedPostMaintenanceState = {
+  lastGenerationRunAt?: string;
+  lastError?: string;
+  updatedAt: string;
+};
+
 export type ConsumedSourceItemStatus =
   | "generated"
   | "rejected_quality"

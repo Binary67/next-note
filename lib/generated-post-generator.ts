@@ -5,11 +5,14 @@ import {
   readConsumedSourceItems,
   readPostIndex,
   saveGeneratedPost,
+  saveQueuedGeneratedPost,
+  toGeneratedPostIndexItem,
   saveGeneratedPostImage,
 } from "./generated-post-store";
 import type {
   ConsumedSourceItem,
   ConsumedSourceItemStatus,
+  GeneratedPostGenerationMode,
   GeneratedPost,
   GeneratedPostIndexItem,
   GeneratedPostSourceType,
@@ -61,8 +64,14 @@ const sourcePostIdPrefixes: Record<GeneratedPostSourceType, string> = {
   arxiv: "arxiv",
 };
 
+type GeneratePostOptions = {
+  publication: "published" | "queued";
+  generationMode?: GeneratedPostGenerationMode;
+};
+
 export async function generatePost(
   preferredTopics: GeneratedPostTopic[] = [],
+  options: GeneratePostOptions = { publication: "published" },
 ): Promise<GeneratedPostIndexItem> {
   const index = await readPostIndex();
   const consumedItems = await readConsumedSourceItems();
@@ -75,6 +84,7 @@ export async function generatePost(
       index,
       consumedItems,
       usedSourceUrls,
+      options,
     });
 
     if (post) {
@@ -93,12 +103,14 @@ async function generatePostFromSource({
   index,
   consumedItems,
   usedSourceUrls,
+  options,
 }: {
   adapter: SourceAdapter;
   preferredTopics: GeneratedPostTopic[];
   index: GeneratedPostIndexItem[];
   consumedItems: ConsumedSourceItem[];
   usedSourceUrls: Set<string>;
+  options: GeneratePostOptions;
 }): Promise<GeneratedPostIndexItem | undefined> {
   let fallbackCandidate: SourceCandidate | undefined;
   const usedSourceIds = readUsedSourceIds(adapter.type, index, consumedItems);
@@ -130,14 +142,14 @@ async function generatePostFromSource({
       preferredTopics.length === 0 ||
       sourceQuality.matchedPreferredTopics.length > 0
     ) {
-      return saveAcceptedSourcePost(candidate, preferredTopics);
+      return saveAcceptedSourcePost(candidate, preferredTopics, options);
     }
 
     fallbackCandidate ??= candidate;
   }
 
   if (fallbackCandidate) {
-    return saveAcceptedSourcePost(fallbackCandidate, preferredTopics);
+    return saveAcceptedSourcePost(fallbackCandidate, preferredTopics, options);
   }
 
   return undefined;
@@ -146,6 +158,7 @@ async function generatePostFromSource({
 async function saveAcceptedSourcePost(
   candidate: SourceCandidate,
   preferredTopics: GeneratedPostTopic[],
+  options: GeneratePostOptions,
 ): Promise<GeneratedPostIndexItem> {
   const id = createGeneratedPostId(candidate);
   const generatedCopy = await generatePostCopy(candidate, preferredTopics);
@@ -182,31 +195,18 @@ async function saveAcceptedSourcePost(
     },
   };
 
-  await saveGeneratedPost(post);
+  if (options.publication === "queued") {
+    await saveQueuedGeneratedPost(
+      post,
+      options.generationMode ?? (preferredTopics.length > 0 ? "preferred" : "explore"),
+    );
+  } else {
+    await saveGeneratedPost(post);
+  }
+
   await markCandidateConsumed(candidate, "generated");
 
-  return {
-    id: post.id,
-    title: post.generated.title,
-    description: post.generated.description,
-    imagePath: post.generated.imagePath,
-    imageAlt: post.generated.imageAlt,
-    createdAt: post.meta.createdAt,
-    sourceType: post.source.type,
-    sourceId: post.source.sourceId,
-    sourceLabel: post.source.sourceLabel,
-    primaryUrl: post.source.primaryUrl,
-    primaryLabel: post.source.primaryLabel,
-    secondaryUrl: post.source.secondaryUrl,
-    secondaryLabel: post.source.secondaryLabel,
-    sourceTitle: post.source.sourceTitle,
-    sourceBy: post.source.sourceBy,
-    publishedAt: post.source.publishedAt,
-    score: post.source.score,
-    comments: post.source.comments,
-    contentModel: post.meta.contentModel,
-    topics: post.generated.topics,
-  };
+  return toGeneratedPostIndexItem(post);
 }
 
 function orderSourceAdapters(index: GeneratedPostIndexItem[]): SourceAdapter[] {

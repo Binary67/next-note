@@ -21,11 +21,13 @@ import {
   SparkIcon,
   UserIcon,
 } from "./icons";
-import type { FeedTab, InteractionState } from "./types";
+import type { FeedTab, InteractionState, PrimaryNavItem } from "./types";
 
 const tabs: FeedTab[] = ["For You", "Latest", "Saved"];
 
-const navItems = [
+type NavIcon = (props: { className?: string }) => ReactNode;
+
+const navItems: { label: PrimaryNavItem; icon: NavIcon }[] = [
   { label: "Home", icon: HomeIcon },
   { label: "Explore", icon: SearchIcon },
   { label: "Topics", icon: SparkIcon },
@@ -121,9 +123,11 @@ export function TopicStrip({
 }
 
 export function DesktopSidebar({
+  activeItem,
   onSelect,
 }: {
-  onSelect: (message: string) => void;
+  activeItem: PrimaryNavItem;
+  onSelect: (item: PrimaryNavItem) => void;
 }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col justify-between py-7 pr-5 lg:flex xl:w-[252px]">
@@ -132,9 +136,9 @@ export function DesktopSidebar({
           Next Dispatch
         </div>
         <nav className="space-y-1.5" aria-label="Primary navigation">
-          {navItems.map((item, index) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = index === 0;
+            const isActive = activeItem === item.label;
 
             return (
               <button
@@ -145,7 +149,7 @@ export function DesktopSidebar({
                     : "text-[var(--app-muted-strong)] hover:bg-white/70 hover:text-[var(--app-text)]"
                 }`}
                 type="button"
-                onClick={() => onSelect(`${item.label} selected`)}
+                onClick={() => onSelect(item.label)}
               >
                 <Icon
                   className={`size-5 ${
@@ -164,7 +168,7 @@ export function DesktopSidebar({
       <button
         className="flex items-center gap-3 rounded-2xl p-3 text-left transition hover:bg-white/70 focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.14)]"
         type="button"
-        onClick={() => onSelect("Profile preview opened")}
+        onClick={() => onSelect("Profile")}
       >
         <span className="flex size-11 items-center justify-center rounded-full bg-[var(--app-text)] text-sm font-semibold text-white">
           F
@@ -183,16 +187,12 @@ export function DesktopSidebar({
 export function RightRail({
   postCount,
   selectedTopics,
-  isGenerating,
   onToggleTopic,
-  onGenerate,
   onSelect,
 }: {
   postCount: number;
   selectedTopics: GeneratedPostTopic[];
-  isGenerating: boolean;
   onToggleTopic: (topic: GeneratedPostTopic) => void;
-  onGenerate: () => void;
   onSelect: (message: string) => void;
 }) {
   return (
@@ -220,15 +220,6 @@ export function RightRail({
               />
             ))}
           </div>
-          <button
-            className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--app-blue)] text-sm font-semibold text-white shadow-[0_10px_24px_rgba(0,113,227,0.18)] transition hover:bg-[var(--app-blue-hover)] disabled:opacity-50"
-            type="button"
-            disabled={isGenerating}
-            onClick={onGenerate}
-          >
-            <SparkIcon className="size-4" />
-            {isGenerating ? "Generating" : "Generate now"}
-          </button>
         </section>
 
         <section className="border-t border-[var(--app-line-soft)] p-5">
@@ -488,9 +479,11 @@ function ActionButton({
 }
 
 export function BottomNav({
+  activeItem,
   onSelect,
 }: {
-  onSelect: (message: string) => void;
+  activeItem: PrimaryNavItem;
+  onSelect: (item: PrimaryNavItem) => void;
 }) {
   return (
     <nav
@@ -498,9 +491,9 @@ export function BottomNav({
       aria-label="Mobile navigation"
     >
       <div className="mx-auto grid max-w-[520px] grid-cols-5">
-        {navItems.map((item, index) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = index === 0;
+          const isActive = activeItem === item.label;
 
           return (
             <button
@@ -511,7 +504,7 @@ export function BottomNav({
                   : "text-[var(--app-muted)]"
               }`}
               type="button"
-              onClick={() => onSelect(`${item.label} selected`)}
+              onClick={() => onSelect(item.label)}
             >
               <span
                 className={

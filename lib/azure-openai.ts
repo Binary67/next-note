@@ -32,10 +32,10 @@ type GeneratedCommentReply = {
 };
 
 const realisticImagePromptGuidance =
-  "Photorealistic editorial image prompt for an AI image model. Describe a plausible real-world photograph when possible, with realistic people, places, objects, lighting, materials, and camera framing. Avoid anime, cartoons, comics, 3D renders, abstract graphics, vector art, text, and logos.";
+  "Documentary photo prompt for an AI image model. Describe one plausible real-world scene that could be photographed with a camera. Use real people, rooms, desks, laptops, phones, papers, lighting, materials, and natural camera framing. Avoid visual metaphors, floating UI, network diagrams, shields, padlocks, glowing icons, collages, split scenes, anime, cartoons, comics, 3D renders, vector art, abstract graphics, text, and logos. If the topic is abstract, show the people or physical environment around the work instead of symbolic graphics.";
 
 const realisticImagePromptConstraint =
-  "Photorealistic editorial image. Use realistic camera framing, lighting, materials, and plausible real-world details. Avoid anime, cartoons, comics, 3D renders, abstract graphics, vector art, text, and logos.";
+  "Single documentary-style photograph only. Real camera perspective, natural lighting, realistic materials, no illustration style. Do not include floating graphics, symbolic shields, network overlays, diagrams, collages, readable text, logos, anime, cartoons, comics, 3D renders, vector art, or abstract graphics.";
 
 let envLoaded = false;
 

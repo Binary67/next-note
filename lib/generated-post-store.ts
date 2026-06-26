@@ -4,15 +4,20 @@ import type {
   ConsumedSourceItem,
   ConsumedSourceItemStatus,
   GeneratedPost,
+  GeneratedPostGenerationMode,
   GeneratedPostIndexItem,
+  GeneratedPostMaintenanceState,
   PostCommentMessage,
   PostCommentThread,
+  QueuedGeneratedPostIndexItem,
 } from "./generated-post-types";
 
 const dataDirectory = path.join(process.cwd(), "data", "generated-posts");
 const postDirectory = path.join(dataDirectory, "posts");
 const commentDirectory = path.join(dataDirectory, "comments");
 const indexPath = path.join(dataDirectory, "index.json");
+const queuedIndexPath = path.join(dataDirectory, "queue.json");
+const maintenanceStatePath = path.join(dataDirectory, "maintenance.json");
 const consumedSourceItemsPath = path.join(
   dataDirectory,
   "consumed-source-items.json",
@@ -51,11 +56,10 @@ export async function readGeneratedPost(
 }
 
 export async function saveGeneratedPost(post: GeneratedPost): Promise<void> {
-  await mkdir(postDirectory, { recursive: true });
-  await writeJsonAtomic(postPath(post.id), post);
+  await saveGeneratedPostFile(post);
 
   const index = await readPostIndex();
-  const summary = toIndexItem(post);
+  const summary = toGeneratedPostIndexItem(post);
   const nextIndex = [
     summary,
     ...index.filter((item) => item.id !== post.id),
@@ -63,6 +67,88 @@ export async function saveGeneratedPost(post: GeneratedPost): Promise<void> {
 
   await mkdir(dataDirectory, { recursive: true });
   await writeJsonAtomic(indexPath, nextIndex);
+}
+
+export async function readQueuedPostIndex(): Promise<
+  QueuedGeneratedPostIndexItem[]
+> {
+  const queuedItems = await readJsonFile<QueuedGeneratedPostIndexItem[]>(
+    queuedIndexPath,
+    [],
+  );
+
+  return queuedItems.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+}
+
+export async function saveQueuedGeneratedPost(
+  post: GeneratedPost,
+  generationMode: GeneratedPostGenerationMode,
+): Promise<void> {
+  await saveGeneratedPostFile(post);
+
+  const queuedIndex = await readQueuedPostIndex();
+  const queuedItem: QueuedGeneratedPostIndexItem = {
+    ...toGeneratedPostIndexItem(post),
+    queuedAt: new Date().toISOString(),
+    generationMode,
+  };
+  const nextQueuedIndex = [
+    ...queuedIndex.filter((item) => item.id !== post.id),
+    queuedItem,
+  ].sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+
+  await mkdir(dataDirectory, { recursive: true });
+  await writeJsonAtomic(queuedIndexPath, nextQueuedIndex);
+}
+
+export async function publishQueuedGeneratedPosts(
+  limit: number,
+): Promise<GeneratedPostIndexItem[]> {
+  if (limit <= 0) {
+    return [];
+  }
+
+  const queuedIndex = await readQueuedPostIndex();
+  const selectedQueuedItems = queuedIndex.slice(0, limit);
+  const selectedIds = new Set(selectedQueuedItems.map((item) => item.id));
+  const publishedPosts: GeneratedPostIndexItem[] = [];
+  const publishedAt = Date.now();
+
+  for (const [index, queuedItem] of selectedQueuedItems.entries()) {
+    const post = await readGeneratedPost(queuedItem.id);
+
+    if (!post) {
+      continue;
+    }
+
+    const publishedPost: GeneratedPost = {
+      ...post,
+      meta: {
+        ...post.meta,
+        createdAt: new Date(publishedAt + index).toISOString(),
+      },
+    };
+
+    await saveGeneratedPostFile(publishedPost);
+    publishedPosts.push(toGeneratedPostIndexItem(publishedPost));
+  }
+
+  if (selectedIds.size === 0) {
+    return [];
+  }
+
+  const publishedIndex = await readPostIndex();
+  const nextPublishedIndex = [
+    ...publishedPosts,
+    ...publishedIndex.filter((item) => !selectedIds.has(item.id)),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const nextQueuedIndex = queuedIndex.filter((item) => !selectedIds.has(item.id));
+
+  await mkdir(dataDirectory, { recursive: true });
+  await writeJsonAtomic(indexPath, nextPublishedIndex);
+  await writeJsonAtomic(queuedIndexPath, nextQueuedIndex);
+
+  return publishedPosts;
 }
 
 export async function readPostCommentThreads(
@@ -167,6 +253,25 @@ export async function markConsumedSourceItem({
   await writeJsonAtomic(consumedSourceItemsPath, nextItems);
 }
 
+export async function readGeneratedPostMaintenanceState(): Promise<
+  GeneratedPostMaintenanceState | null
+> {
+  return readJsonFile<GeneratedPostMaintenanceState | null>(
+    maintenanceStatePath,
+    null,
+  );
+}
+
+export async function saveGeneratedPostMaintenanceState(
+  state: Omit<GeneratedPostMaintenanceState, "updatedAt">,
+): Promise<void> {
+  await mkdir(dataDirectory, { recursive: true });
+  await writeJsonAtomic(maintenanceStatePath, {
+    ...state,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export async function saveGeneratedPostImage(
   id: string,
   base64Image: string,
@@ -179,6 +284,33 @@ export async function saveGeneratedPostImage(
   await writeFile(imagePath, Buffer.from(cleanBase64, "base64"));
 
   return generatedPostImagePublicPath(id);
+}
+
+export function toGeneratedPostIndexItem(
+  post: GeneratedPost,
+): GeneratedPostIndexItem {
+  return {
+    id: post.id,
+    title: post.generated.title,
+    description: post.generated.description,
+    imagePath: post.generated.imagePath,
+    imageAlt: post.generated.imageAlt,
+    createdAt: post.meta.createdAt,
+    sourceType: post.source.type,
+    sourceId: post.source.sourceId,
+    sourceLabel: post.source.sourceLabel,
+    primaryUrl: post.source.primaryUrl,
+    primaryLabel: post.source.primaryLabel,
+    secondaryUrl: post.source.secondaryUrl,
+    secondaryLabel: post.source.secondaryLabel,
+    sourceTitle: post.source.sourceTitle,
+    sourceBy: post.source.sourceBy,
+    publishedAt: post.source.publishedAt,
+    score: post.source.score,
+    comments: post.source.comments,
+    contentModel: post.meta.contentModel,
+    topics: post.generated.topics,
+  };
 }
 
 export function generatedPostImagePublicPath(id: string): string {
@@ -218,29 +350,9 @@ function getThreadActivityAt(thread: PostCommentThread): string {
   return lastMessage?.createdAt ?? thread.createdAt;
 }
 
-function toIndexItem(post: GeneratedPost): GeneratedPostIndexItem {
-  return {
-    id: post.id,
-    title: post.generated.title,
-    description: post.generated.description,
-    imagePath: post.generated.imagePath,
-    imageAlt: post.generated.imageAlt,
-    createdAt: post.meta.createdAt,
-    sourceType: post.source.type,
-    sourceId: post.source.sourceId,
-    sourceLabel: post.source.sourceLabel,
-    primaryUrl: post.source.primaryUrl,
-    primaryLabel: post.source.primaryLabel,
-    secondaryUrl: post.source.secondaryUrl,
-    secondaryLabel: post.source.secondaryLabel,
-    sourceTitle: post.source.sourceTitle,
-    sourceBy: post.source.sourceBy,
-    publishedAt: post.source.publishedAt,
-    score: post.source.score,
-    comments: post.source.comments,
-    contentModel: post.meta.contentModel,
-    topics: post.generated.topics,
-  };
+async function saveGeneratedPostFile(post: GeneratedPost): Promise<void> {
+  await mkdir(postDirectory, { recursive: true });
+  await writeJsonAtomic(postPath(post.id), post);
 }
 
 async function readJsonFile<T>(filePath: string, fallback: T): Promise<T> {

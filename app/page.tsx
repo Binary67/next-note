@@ -16,7 +16,11 @@ import {
   useStoredTopicPreferences,
   writeStoredTopicPreferences,
 } from "@/app/_feed/topic-preferences";
-import type { FeedTab, InteractionState } from "@/app/_feed/types";
+import type {
+  FeedTab,
+  InteractionState,
+  PrimaryNavItem,
+} from "@/app/_feed/types";
 import type {
   GeneratedPostIndexItem,
   GeneratedPostTopic,
@@ -24,15 +28,35 @@ import type {
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+type PostsResponse = {
+  posts?: GeneratedPostIndexItem[];
+  error?: string;
+};
+
+type MaintenanceResponse = {
+  publishedPosts?: GeneratedPostIndexItem[];
+};
+
+async function fetchPosts(): Promise<GeneratedPostIndexItem[]> {
+  const response = await fetch("/api/posts");
+  const payload = (await response.json()) as PostsResponse;
+
+  if (!response.ok) {
+    throw new Error(payload.error ?? "Unable to load posts.");
+  }
+
+  return payload.posts ?? [];
+}
+
 export default function Home() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<FeedTab>("For You");
+  const [activeNavItem, setActiveNavItem] = useState<PrimaryNavItem>("Home");
   const [posts, setPosts] = useState<GeneratedPostIndexItem[]>([]);
   const [interactions, setInteractions] = useState<
     Record<string, InteractionState>
   >({});
   const [isLoading, setIsLoading] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
   const selectedTopics = useStoredTopicPreferences();
   const [panelMessage, setPanelMessage] = useState<string | null>(null);
 
@@ -41,25 +65,18 @@ export default function Home() {
 
     async function loadPosts() {
       try {
-        const response = await fetch("/api/posts");
-        const payload = (await response.json()) as {
-          posts?: GeneratedPostIndexItem[];
-          error?: string;
-        };
+        const nextPosts = await fetchPosts();
 
         if (!active) {
           return;
         }
 
-        if (!response.ok) {
-          setPanelMessage(payload.error ?? "Unable to load posts.");
-          return;
-        }
-
-        setPosts(payload.posts ?? []);
-      } catch {
+        setPosts(nextPosts);
+      } catch (error) {
         if (active) {
-          setPanelMessage("Unable to load posts.");
+          setPanelMessage(
+            error instanceof Error ? error.message : "Unable to load posts.",
+          );
         }
       } finally {
         if (active) {
@@ -74,6 +91,43 @@ export default function Home() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function maintainPosts() {
+      try {
+        const response = await fetch("/api/posts/maintain", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ topics: selectedTopics }),
+        });
+        const payload = (await response.json()) as MaintenanceResponse;
+
+        if (!active || !response.ok || !payload.publishedPosts?.length) {
+          return;
+        }
+
+        setPosts((current) => [
+          ...(payload.publishedPosts as GeneratedPostIndexItem[]),
+          ...current.filter(
+            (post) =>
+              !payload.publishedPosts?.some(
+                (publishedPost) => publishedPost.id === post.id,
+              ),
+          ),
+        ]);
+      } catch {
+        return;
+      }
+    }
+
+    maintainPosts();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTopics]);
 
   const visiblePosts = useMemo(() => {
     if (activeTab === "Saved") {
@@ -102,6 +156,7 @@ export default function Home() {
 
   function toggleTopic(topic: GeneratedPostTopic): void {
     setActiveTab("For You");
+    setActiveNavItem("Home");
     writeStoredTopicPreferences(
       selectedTopics.includes(topic)
         ? selectedTopics.filter((selectedTopic) => selectedTopic !== topic)
@@ -109,55 +164,60 @@ export default function Home() {
     );
   }
 
-  async function handleGenerate(): Promise<void> {
-    if (isGenerating) {
+  function changeFeedTab(tab: FeedTab): void {
+    setActiveTab(tab);
+    setActiveNavItem(tab === "Saved" ? "Saved" : "Home");
+  }
+
+  async function refreshHomeFeed(): Promise<void> {
+    setActiveNavItem("Home");
+    setActiveTab("For You");
+    setIsLoading(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    try {
+      setPosts(await fetchPosts());
+    } catch (error) {
+      setPanelMessage(
+        error instanceof Error ? error.message : "Unable to load posts.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  function handlePrimaryNavigation(item: PrimaryNavItem): void {
+    if (item === "Home") {
+      void refreshHomeFeed();
       return;
     }
 
-    setIsGenerating(true);
-    setPanelMessage(null);
-
-    try {
-      const response = await fetch("/api/posts/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ topics: selectedTopics }),
-      });
-      const payload = (await response.json()) as {
-        post?: GeneratedPostIndexItem;
-        error?: string;
-      };
-
-      if (!response.ok || !payload.post) {
-        throw new Error(payload.error ?? "Unable to generate post.");
-      }
-
-      setPosts((current) => [
-        payload.post as GeneratedPostIndexItem,
-        ...current.filter((post) => post.id !== payload.post?.id),
-      ]);
-      setActiveTab("Latest");
-      setPanelMessage("Added a new Next Dispatch post.");
-    } catch (error) {
-      setPanelMessage(
-        error instanceof Error ? error.message : "Unable to generate post.",
-      );
-    } finally {
-      setIsGenerating(false);
+    if (item === "Saved") {
+      setActiveNavItem("Saved");
+      setActiveTab("Saved");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
     }
+
+    setPanelMessage(
+      item === "Profile" ? "Profile preview opened" : `${item} selected`,
+    );
   }
 
   return (
     <main className="min-h-screen bg-[var(--app-bg)] text-[var(--app-text)]">
       <div className="mx-auto flex min-h-screen w-full max-w-[1360px] lg:px-5 xl:px-6">
-        <DesktopSidebar onSelect={setPanelMessage} />
+        <DesktopSidebar
+          activeItem={activeNavItem}
+          onSelect={handlePrimaryNavigation}
+        />
 
         <section className="min-w-0 flex-1 bg-[var(--app-surface)] shadow-[0_0_0_1px_var(--app-line-soft)] lg:max-w-[720px]">
           <MobileHeader
             onMenu={() => setPanelMessage("Mobile menu opened")}
             onProfile={() => setPanelMessage("Profile preview opened")}
           />
-          <FeedTabs activeTab={activeTab} onChange={setActiveTab} />
+          <FeedTabs activeTab={activeTab} onChange={changeFeedTab} />
           <TopicStrip
             selectedTopics={selectedTopics}
             onToggleTopic={toggleTopic}
@@ -185,14 +245,15 @@ export default function Home() {
         <RightRail
           postCount={posts.length}
           selectedTopics={selectedTopics}
-          isGenerating={isGenerating}
           onToggleTopic={toggleTopic}
-          onGenerate={handleGenerate}
           onSelect={setPanelMessage}
         />
       </div>
 
-      <BottomNav onSelect={setPanelMessage} />
+      <BottomNav
+        activeItem={activeNavItem}
+        onSelect={handlePrimaryNavigation}
+      />
 
       {panelMessage ? (
         <ActionSheet
