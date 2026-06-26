@@ -141,7 +141,7 @@ export default function Home() {
         payload.post as GeneratedPostIndexItem,
         ...current.filter((post) => post.id !== payload.post?.id),
       ]);
-      setActiveTab("For You");
+      setActiveTab("Latest");
       setPanelMessage("Added a new AIGen post.");
     } catch (error) {
       setPanelMessage(
