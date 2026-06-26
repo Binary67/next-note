@@ -13,16 +13,20 @@ export type HackerNewsStory = {
 export type ArticlePreview = {
   title?: string;
   description?: string;
+  text?: string;
 };
 
 const hackerNewsBaseUrl = "https://hacker-news.firebaseio.com/v0";
+const topStoryScanLimit = 20;
+const maxArticleHtmlLength = 500000;
+const maxArticleTextLength = 30000;
 
-export async function fetchUnusedHackerNewsStory(
+export async function* fetchUnusedHackerNewsStories(
   usedItemIds: Set<number>,
-): Promise<{ story: HackerNewsStory; articlePreview: ArticlePreview }> {
+): AsyncGenerator<{ story: HackerNewsStory; articlePreview: ArticlePreview }> {
   const ids = await fetchJson<number[]>(`${hackerNewsBaseUrl}/topstories.json`);
 
-  for (const id of ids.slice(0, 5)) {
+  for (const id of ids.slice(0, topStoryScanLimit)) {
     if (usedItemIds.has(id)) {
       continue;
     }
@@ -35,13 +39,11 @@ export async function fetchUnusedHackerNewsStory(
       continue;
     }
 
-    return {
+    yield {
       story: item,
       articlePreview: await fetchArticlePreview(item.url),
     };
   }
-
-  throw new Error("No unused Hacker News story was available in the top feed.");
 }
 
 async function fetchArticlePreview(url: string | undefined): Promise<ArticlePreview> {
@@ -63,11 +65,12 @@ async function fetchArticlePreview(url: string | undefined): Promise<ArticlePrev
       return {};
     }
 
-    const html = (await response.text()).slice(0, 200000);
+    const html = (await response.text()).slice(0, maxArticleHtmlLength);
 
     return {
       title: decodeHtml(readTitle(html)),
       description: decodeHtml(readMetaDescription(html)),
+      text: extractReadableText(html),
     };
   } catch {
     return {};
@@ -110,6 +113,77 @@ function readMetaDescription(html: string): string | undefined {
   return meta?.match(/content=["']([^"']+)["']/i)?.[1]?.trim();
 }
 
+function extractReadableText(html: string): string | undefined {
+  const content = readLargestElementContent(html, ["article", "main"]) ?? html;
+  const decodedContent = decodeHtml(
+    content
+      .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+      .replace(/<svg\b[\s\S]*?<\/svg>/gi, " ")
+      .replace(/<nav\b[\s\S]*?<\/nav>/gi, " ")
+      .replace(/<header\b[\s\S]*?<\/header>/gi, " ")
+      .replace(/<footer\b[\s\S]*?<\/footer>/gi, " ")
+      .replace(/<aside\b[\s\S]*?<\/aside>/gi, " ")
+      .replace(/<form\b[\s\S]*?<\/form>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(
+        /<\/(?:p|div|section|article|main|li|blockquote|pre|h[1-6]|tr)>/gi,
+        "\n",
+      )
+      .replace(/<[^>]+>/g, " "),
+  );
+  const text = (decodedContent ?? "")
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t\f\v]+/g, " ")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  if (text.length < 300) {
+    return undefined;
+  }
+
+  return truncateText(text, maxArticleTextLength);
+}
+
+function readLargestElementContent(
+  html: string,
+  tags: string[],
+): string | undefined {
+  let largest: string | undefined;
+
+  for (const tag of tags) {
+    const pattern = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "gi");
+
+    for (const match of html.matchAll(pattern)) {
+      const content = match[1]?.trim();
+
+      if (content && content.length > (largest?.length ?? 0)) {
+        largest = content;
+      }
+    }
+  }
+
+  return largest;
+}
+
+function truncateText(value: string, maxLength: number): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  const truncated = value.slice(0, maxLength);
+  const paragraphBreak = truncated.lastIndexOf("\n\n");
+  const sentenceBreak = truncated.lastIndexOf(". ");
+  const breakPoint = Math.max(paragraphBreak, sentenceBreak);
+
+  if (breakPoint > maxLength * 0.6) {
+    return truncated.slice(0, breakPoint + 1).trim();
+  }
+
+  return truncated.trim();
+}
+
 function decodeHtml(value: string | undefined): string | undefined {
   if (!value) {
     return undefined;
@@ -120,5 +194,25 @@ function decodeHtml(value: string | undefined): string | undefined {
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'");
+    .replaceAll("&#39;", "'")
+    .replaceAll("&apos;", "'")
+    .replaceAll("&nbsp;", " ")
+    .replace(/&#(\d+);/g, (_, code: string) => decodeCodePoint(code, 10))
+    .replace(/&#x([a-f0-9]+);/gi, (_, code: string) =>
+      decodeCodePoint(code, 16),
+    );
+}
+
+function decodeCodePoint(value: string, radix: number): string {
+  const codePoint = Number.parseInt(value, radix);
+
+  if (
+    !Number.isFinite(codePoint) ||
+    codePoint < 0 ||
+    codePoint > 0x10ffff
+  ) {
+    return "";
+  }
+
+  return String.fromCodePoint(codePoint);
 }

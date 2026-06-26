@@ -10,6 +10,13 @@ type GeneratedCopy = {
   imageAlt: string;
 };
 
+type SourceQuality = {
+  accepted: boolean;
+  category: string;
+  confidence: number;
+  reason: string;
+};
+
 let envLoaded = false;
 
 export function getAzureModelNames(): { contentModel: string; imageModel: string } {
@@ -32,13 +39,13 @@ export async function generatePostCopy(
     body: JSON.stringify({
       model: env.chatDeployment,
       instructions:
-        "You write concise, factual technology news posts. Use only the supplied source facts. Do not invent names, numbers, claims, quotes, or outcomes. If the source is thin, explain only what is known and why it may matter.",
+        "You write self-contained technology briefings for a feed. Use only the supplied source facts and article text. Do not invent names, numbers, claims, quotes, or outcomes. Do not tell readers to open the source for details. Summarize and explain the important information without reproducing long source passages.",
       input: JSON.stringify({
-        task: "Rewrite this Hacker News story into an informative social post.",
+        task: "Create a comprehensive, reader-ready briefing from this Hacker News source.",
         outputShape: {
           title: "Feed title, max 80 characters",
           description: "Feed description, max 180 characters",
-          body: "Full detail post, 3 short paragraphs",
+          body: "Self-contained briefing, 5 to 7 short paragraphs. Explain what happened, key details, why it matters, and any caveats or unknowns.",
           imagePrompt:
             "Editorial image prompt for an AI image model, no text or logos",
           imageAlt: "Accessible alt text for the generated image",
@@ -52,6 +59,7 @@ export async function generatePostCopy(
           comments: story.descendants ?? 0,
           articleTitle: articlePreview.title,
           articleDescription: articlePreview.description,
+          articleText: truncateSourceText(articlePreview.text, 24000),
           hackerNewsText: story.text,
         },
       }),
@@ -102,11 +110,83 @@ export async function generatePostCopy(
   return validateGeneratedCopy(JSON.parse(content));
 }
 
+export async function evaluateSourceQuality(
+  story: HackerNewsStory,
+  articlePreview: ArticlePreview,
+): Promise<SourceQuality> {
+  const env = loadAzureEnv();
+  const response = await fetch(new URL("responses", env.chatEndpoint), {
+    method: "POST",
+    headers: azureHeaders(env.chatApiKey),
+    body: JSON.stringify({
+      model: env.chatDeployment,
+      instructions:
+        "You are a strict source quality filter for a technology reading feed. Accept only sources with enough concrete, informative material to teach a reader something useful inside the app. Reject clickbait, advertisements, job posts, pure product marketing, meme posts, thin metadata, pages that mainly ask the reader to click elsewhere, and sources with too little readable article text.",
+      input: JSON.stringify({
+        task: "Decide whether this Hacker News source should be turned into a comprehensive feed post.",
+        acceptanceGuidance: [
+          "Accept technical news, engineering writeups, research, policy or business analysis, and substantive product updates.",
+          "Reject sources that cannot support a self-contained briefing without speculation.",
+          "Be strict when the readable article text is missing or mostly boilerplate.",
+        ],
+        source: {
+          hackerNewsTitle: story.title,
+          hackerNewsUrl: `https://news.ycombinator.com/item?id=${story.id}`,
+          sourceUrl: story.url,
+          submittedBy: story.by,
+          score: story.score ?? 0,
+          comments: story.descendants ?? 0,
+          articleTitle: articlePreview.title,
+          articleDescription: articlePreview.description,
+          articleText: truncateSourceText(articlePreview.text, 8000),
+          hackerNewsText: story.text,
+        },
+      }),
+      text: {
+        format: {
+          type: "json_schema",
+          name: "source_quality",
+          strict: true,
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              accepted: { type: "boolean" },
+              category: { type: "string" },
+              confidence: { type: "number" },
+              reason: { type: "string" },
+            },
+            required: ["accepted", "category", "confidence", "reason"],
+          },
+        },
+      },
+      store: false,
+    }),
+  });
+
+  if (!response.ok) {
+    const detail = await readErrorDetail(response);
+
+    throw new Error(
+      `Azure OpenAI source filtering failed with ${response.status}${detail}.`,
+    );
+  }
+
+  const payload = (await response.json()) as ResponsesPayload;
+  const content = extractResponseText(payload);
+
+  if (!content) {
+    throw new Error("Azure OpenAI source filtering returned no content.");
+  }
+
+  return validateSourceQuality(JSON.parse(content));
+}
+
 export async function generatePostImage(imagePrompt: string): Promise<string> {
   const env = loadAzureEnv();
   const url = new URL("/openai/v1/images/generations", env.imageEndpoint);
 
-  url.searchParams.set("api-version", "preview");
+  url.searchParams.set("api-version", env.imageApiVersion);
 
   const response = await fetch(url, {
     method: "POST",
@@ -114,9 +194,9 @@ export async function generatePostImage(imagePrompt: string): Promise<string> {
     body: JSON.stringify({
       model: env.imageDeployment,
       prompt: imagePrompt,
-      size: "1024x1024",
-      quality: "high",
-      n: 1,
+      size: env.imageSize,
+      quality: env.imageQuality,
+      n: env.imageCount,
     }),
   });
 
@@ -143,6 +223,10 @@ function loadAzureEnv(): {
   imageApiKey: string;
   imageEndpoint: URL;
   imageDeployment: string;
+  imageApiVersion: string;
+  imageSize: string;
+  imageQuality: string;
+  imageCount: number;
 } {
   if (!envLoaded) {
     dotenv.config({
@@ -159,6 +243,10 @@ function loadAzureEnv(): {
     imageApiKey: readRequiredEnv("AZURE_IMAGEN_API_KEY"),
     imageEndpoint: readRequiredUrl("AZURE_IMAGEN_OPENAI_ENDPOINT"),
     imageDeployment: readRequiredEnv("AZURE_IMAGEN_DEPLOYMENT_NAME"),
+    imageApiVersion: readRequiredEnv("AZURE_IMAGEN_API_VERSION"),
+    imageSize: readRequiredEnv("AZURE_IMAGEN_SIZE"),
+    imageQuality: readRequiredEnv("AZURE_IMAGEN_QUALITY"),
+    imageCount: readRequiredPositiveInteger("AZURE_IMAGEN_COUNT"),
   };
 }
 
@@ -220,6 +308,16 @@ function readRequiredUrl(name: string): URL {
   return new URL(value.endsWith("/") ? value : `${value}/`);
 }
 
+function readRequiredPositiveInteger(name: string): number {
+  const value = Number.parseInt(readRequiredEnv(name), 10);
+
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`Environment variable ${name} must be a positive integer.`);
+  }
+
+  return value;
+}
+
 function validateGeneratedCopy(value: unknown): GeneratedCopy {
   if (!isGeneratedCopy(value)) {
     throw new Error("Azure OpenAI returned invalid post JSON.");
@@ -244,4 +342,49 @@ function isGeneratedCopy(value: unknown): value is GeneratedCopy {
     typeof (value as GeneratedCopy).imagePrompt === "string" &&
     typeof (value as GeneratedCopy).imageAlt === "string"
   );
+}
+
+function validateSourceQuality(value: unknown): SourceQuality {
+  if (!isSourceQuality(value)) {
+    throw new Error("Azure OpenAI returned invalid source quality JSON.");
+  }
+
+  return {
+    accepted: value.accepted,
+    category: value.category.trim(),
+    confidence: value.confidence,
+    reason: value.reason.trim(),
+  };
+}
+
+function isSourceQuality(value: unknown): value is SourceQuality {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as SourceQuality).accepted === "boolean" &&
+    typeof (value as SourceQuality).category === "string" &&
+    typeof (value as SourceQuality).confidence === "number" &&
+    Number.isFinite((value as SourceQuality).confidence) &&
+    typeof (value as SourceQuality).reason === "string"
+  );
+}
+
+function truncateSourceText(
+  value: string | undefined,
+  maxLength: number,
+): string | undefined {
+  if (!value || value.length <= maxLength) {
+    return value;
+  }
+
+  const truncated = value.slice(0, maxLength);
+  const paragraphBreak = truncated.lastIndexOf("\n\n");
+  const sentenceBreak = truncated.lastIndexOf(". ");
+  const breakPoint = Math.max(paragraphBreak, sentenceBreak);
+
+  if (breakPoint > maxLength * 0.6) {
+    return truncated.slice(0, breakPoint + 1).trim();
+  }
+
+  return truncated.trim();
 }
