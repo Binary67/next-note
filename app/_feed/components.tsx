@@ -283,12 +283,14 @@ function TopicButton({
 
 export function PostCard({
   post,
+  isAboveFold,
   interactions,
   onToggle,
   onComment,
   onMore,
 }: {
   post: GeneratedPostIndexItem;
+  isAboveFold: boolean;
   interactions: InteractionState;
   onToggle: (postId: string, key: keyof InteractionState) => void;
   onComment: () => void;
@@ -335,7 +337,7 @@ export function PostCard({
             fill
             sizes="(min-width: 1024px) 656px, calc(100vw - 32px)"
             className="object-cover transition duration-700 group-hover:scale-[1.015]"
-            priority={false}
+            loading={isAboveFold ? "eager" : "lazy"}
           />
         </div>
 

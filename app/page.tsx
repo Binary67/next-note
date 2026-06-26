@@ -164,10 +164,11 @@ export default function Home() {
           />
 
           <div className="pb-28 lg:pb-8">
-            {visiblePosts.map((post) => (
+            {visiblePosts.map((post, index) => (
               <PostCard
                 key={post.id}
                 post={post}
+                isAboveFold={index === 0}
                 interactions={interactions[post.id] ?? {}}
                 onToggle={toggleInteraction}
                 onComment={() => router.push(`/posts/${post.id}#discussion`)}
