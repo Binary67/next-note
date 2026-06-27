@@ -43,6 +43,7 @@ export type GeneratedPostContent = {
   imagePath: string;
   imageAlt: string;
   topics: GeneratedPostTopic[];
+  tags: string[];
 };
 
 export type GeneratedPostMeta = {
@@ -99,6 +100,7 @@ export type GeneratedPostIndexItem = {
   comments?: number;
   contentModel: string;
   topics: GeneratedPostTopic[];
+  tags: string[];
 };
 
 export type GeneratedPostGenerationMode = "preferred" | "adjacent" | "explore";

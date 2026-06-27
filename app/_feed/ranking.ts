@@ -19,7 +19,16 @@ const forYouSlotPattern = [
   "discovery",
 ] as const;
 
+const exploreSlotPattern = [
+  "adjacent",
+  "adjacent",
+  "bridge",
+  "adjacent",
+  "broader",
+] as const;
+
 type ForYouBucket = (typeof forYouSlotPattern)[number];
+type ExploreBucket = (typeof exploreSlotPattern)[number] | "direct";
 
 const topicSpecificityWeight: Record<GeneratedPostTopic, number> = {
   AI: 1,
@@ -33,10 +42,10 @@ const topicSpecificityWeight: Record<GeneratedPostTopic, number> = {
 
 type TopicProfile = Record<GeneratedPostTopic, number>;
 
-type RankedPost = {
+type RankedPost<TBucket extends string = ForYouBucket> = {
   post: GeneratedPostIndexItem;
   score: number;
-  bucket: ForYouBucket;
+  bucket: TBucket;
   primaryTopic: GeneratedPostTopic;
 };
 
@@ -88,6 +97,29 @@ export function rankPostsForYou(
   ).map(({ post }) => post);
 }
 
+export function rankPostsForExplore(
+  posts: GeneratedPostIndexItem[],
+  selectedTopics: GeneratedPostTopic[],
+): GeneratedPostIndexItem[] {
+  const selectedTopicSet = new Set(selectedTopics);
+  const adjacentTopicSet = new Set(readAdjacentGeneratedPostTopics(selectedTopics));
+  const profile = buildExploreTopicProfile(selectedTopics, adjacentTopicSet);
+  const now = Date.now();
+  const rankedPosts = posts
+    .map((post) =>
+      rankPostForExplore(post, selectedTopicSet, adjacentTopicSet, profile, now),
+    )
+    .sort(compareRankedPosts);
+  const adjacentPosts = rankedPosts.filter((post) => post.bucket === "adjacent");
+  const bridgePosts = rankedPosts.filter((post) => post.bucket === "bridge");
+  const broaderPosts = rankedPosts.filter((post) => post.bucket === "broader");
+  const directPosts = rankedPosts.filter((post) => post.bucket === "direct");
+
+  return diversifyRankedPosts(
+    mixExploreRankedPosts(adjacentPosts, bridgePosts, broaderPosts, directPosts),
+  ).map(({ post }) => post);
+}
+
 function buildTopicProfile(
   posts: GeneratedPostIndexItem[],
   selectedTopics: GeneratedPostTopic[],
@@ -113,6 +145,23 @@ function buildTopicProfile(
 
   generatedPostTopics.forEach((topic) => {
     profile[topic] = Math.min(profile[topic] * topicSpecificityWeight[topic], 1);
+  });
+
+  return profile;
+}
+
+function buildExploreTopicProfile(
+  selectedTopics: GeneratedPostTopic[],
+  adjacentTopicSet: Set<GeneratedPostTopic>,
+): TopicProfile {
+  const profile = createEmptyTopicProfile();
+
+  adjacentTopicSet.forEach((topic) => {
+    profile[topic] = 1;
+  });
+
+  selectedTopics.forEach((topic) => {
+    profile[topic] = 0.25;
   });
 
   return profile;
@@ -146,24 +195,50 @@ function rankPostForYou(
   };
 }
 
+function rankPostForExplore(
+  post: GeneratedPostIndexItem,
+  selectedTopicSet: Set<GeneratedPostTopic>,
+  adjacentTopicSet: Set<GeneratedPostTopic>,
+  profile: TopicProfile,
+  now: number,
+): RankedPost<ExploreBucket> {
+  const bucket = getExploreBucket(post, selectedTopicSet, adjacentTopicSet);
+  const topicDistance = getExploreTopicDistanceScore(bucket);
+  const sourceQuality = getSourceQualityScore(post);
+  const recency = getRecencyScore(post.createdAt, now);
+  const tagSpecificity = getTagSpecificityScore(post);
+
+  return {
+    post,
+    bucket,
+    primaryTopic: getPrimaryTopic(post, profile),
+    score:
+      topicDistance * 0.4 +
+      sourceQuality * 0.25 +
+      recency * 0.25 +
+      tagSpecificity * 0.1,
+  };
+}
+
 function mixRankedPosts(
-  directPosts: RankedPost[],
-  adjacentPosts: RankedPost[],
-  discoveryPosts: RankedPost[],
-): RankedPost[] {
-  const buckets: Record<ForYouBucket, RankedPost[]> = {
+  directPosts: RankedPost<ForYouBucket>[],
+  adjacentPosts: RankedPost<ForYouBucket>[],
+  discoveryPosts: RankedPost<ForYouBucket>[],
+): RankedPost<ForYouBucket>[] {
+  const buckets: Record<ForYouBucket, RankedPost<ForYouBucket>[]> = {
     direct: [...directPosts],
     adjacent: [...adjacentPosts],
     discovery: [...discoveryPosts],
   };
   const totalPosts =
     directPosts.length + adjacentPosts.length + discoveryPosts.length;
-  const mixedPosts: RankedPost[] = [];
+  const mixedPosts: RankedPost<ForYouBucket>[] = [];
 
   for (let index = 0; mixedPosts.length < totalPosts; index += 1) {
     const bucket = forYouSlotPattern[index % forYouSlotPattern.length];
     const nextPost =
-      buckets[bucket].shift() ?? takeBestAvailableRankedPost(buckets);
+      buckets[bucket].shift() ??
+      takeBestAvailableRankedPost(buckets, forYouSlotPattern);
 
     if (nextPost) {
       mixedPosts.push(nextPost);
@@ -173,9 +248,42 @@ function mixRankedPosts(
   return mixedPosts;
 }
 
-function diversifyRankedPosts(rankedPosts: RankedPost[]): RankedPost[] {
+function mixExploreRankedPosts(
+  adjacentPosts: RankedPost<ExploreBucket>[],
+  bridgePosts: RankedPost<ExploreBucket>[],
+  broaderPosts: RankedPost<ExploreBucket>[],
+  directPosts: RankedPost<ExploreBucket>[],
+): RankedPost<ExploreBucket>[] {
+  const buckets: Record<ExploreBucket, RankedPost<ExploreBucket>[]> = {
+    adjacent: [...adjacentPosts],
+    bridge: [...bridgePosts],
+    broader: [...broaderPosts],
+    direct: [...directPosts],
+  };
+  const bucketOrder = ["adjacent", "bridge", "broader", "direct"] as const;
+  const totalPosts =
+    adjacentPosts.length + bridgePosts.length + broaderPosts.length + directPosts.length;
+  const mixedPosts: RankedPost<ExploreBucket>[] = [];
+
+  for (let index = 0; mixedPosts.length < totalPosts; index += 1) {
+    const bucket = exploreSlotPattern[index % exploreSlotPattern.length];
+    const nextPost =
+      buckets[bucket].shift() ??
+      takeBestAvailableRankedPost(buckets, bucketOrder);
+
+    if (nextPost) {
+      mixedPosts.push(nextPost);
+    }
+  }
+
+  return mixedPosts;
+}
+
+function diversifyRankedPosts<TBucket extends string>(
+  rankedPosts: RankedPost<TBucket>[],
+): RankedPost<TBucket>[] {
   const remainingPosts = [...rankedPosts];
-  const diversifiedPosts: RankedPost[] = [];
+  const diversifiedPosts: RankedPost<TBucket>[] = [];
 
   while (remainingPosts.length > 0) {
     const nextIndex = findDiverseCandidateIndex(
@@ -190,9 +298,9 @@ function diversifyRankedPosts(rankedPosts: RankedPost[]): RankedPost[] {
   return diversifiedPosts;
 }
 
-function findDiverseCandidateIndex(
-  remainingPosts: RankedPost[],
-  selectedPosts: RankedPost[],
+function findDiverseCandidateIndex<TBucket extends string>(
+  remainingPosts: RankedPost<TBucket>[],
+  selectedPosts: RankedPost<TBucket>[],
 ): number {
   if (selectedPosts.length < 2) {
     return 0;
@@ -211,13 +319,14 @@ function findDiverseCandidateIndex(
   return diverseIndex === -1 ? 0 : diverseIndex;
 }
 
-function takeBestAvailableRankedPost(
-  buckets: Record<ForYouBucket, RankedPost[]>,
-): RankedPost | undefined {
-  let bestBucket: ForYouBucket | undefined;
-  let bestPost: RankedPost | undefined;
+function takeBestAvailableRankedPost<TBucket extends string>(
+  buckets: Record<TBucket, RankedPost<TBucket>[]>,
+  bucketOrder: readonly TBucket[],
+): RankedPost<TBucket> | undefined {
+  let bestBucket: TBucket | undefined;
+  let bestPost: RankedPost<TBucket> | undefined;
 
-  (["direct", "adjacent", "discovery"] as const).forEach((bucket) => {
+  bucketOrder.forEach((bucket) => {
     const post = buckets[bucket][0];
 
     if (!post) {
@@ -247,6 +356,45 @@ function getForYouBucket(
   }
 
   return "discovery";
+}
+
+function getExploreBucket(
+  post: GeneratedPostIndexItem,
+  selectedTopicSet: Set<GeneratedPostTopic>,
+  adjacentTopicSet: Set<GeneratedPostTopic>,
+): ExploreBucket {
+  const hasSelectedTopic = post.topics.some((topic) => selectedTopicSet.has(topic));
+  const hasAdjacentTopic = post.topics.some((topic) => adjacentTopicSet.has(topic));
+
+  if (hasAdjacentTopic && !hasSelectedTopic) {
+    return "adjacent";
+  }
+
+  if (hasSelectedTopic && hasAdjacentTopic) {
+    return "bridge";
+  }
+
+  if (!hasSelectedTopic) {
+    return "broader";
+  }
+
+  return "direct";
+}
+
+function getExploreTopicDistanceScore(bucket: ExploreBucket): number {
+  if (bucket === "adjacent") {
+    return 1;
+  }
+
+  if (bucket === "bridge") {
+    return 0.78;
+  }
+
+  if (bucket === "broader") {
+    return 0.45;
+  }
+
+  return 0.18;
 }
 
 function getPostTopicAffinity(
@@ -329,6 +477,10 @@ function getSourceQualityScore(post: GeneratedPostIndexItem): number {
   return scoreSignal * 0.7 + discussionSignal * 0.3;
 }
 
+function getTagSpecificityScore(post: GeneratedPostIndexItem): number {
+  return Math.min(post.tags.length / 5, 1);
+}
+
 function getRecencyScore(createdAt: string, now: number): number {
   const createdAtTime = new Date(createdAt).getTime();
 
@@ -384,7 +536,10 @@ function sortPostsByCreatedAt(
   return [...posts].sort(comparePostsByCreatedAt);
 }
 
-function compareRankedPosts(left: RankedPost, right: RankedPost): number {
+function compareRankedPosts<TBucket extends string>(
+  left: RankedPost<TBucket>,
+  right: RankedPost<TBucket>,
+): number {
   if (left.score !== right.score) {
     return right.score - left.score;
   }

@@ -16,6 +16,7 @@ type GeneratedCopy = {
   imagePrompt: string;
   imageAlt: string;
   topics: GeneratedPostTopic[];
+  tags: string[];
 };
 
 type SourceQuality = {
@@ -75,6 +76,7 @@ export async function generatePostCopy(
           imageAlt: "Accessible alt text for the generated image",
           topics:
             "One to three topics selected from: AI, Technology, Programming, Security, Startups, Science, Business",
+          tags: "Two to five concise source-specific tags, such as LLM agents, database internals, supply chain security, robotics, or climate modeling. Do not repeat the broad topic names.",
         },
         source: buildSourceInput(source, source.type === "arxiv" ? 10000 : 24000),
       }),
@@ -98,6 +100,12 @@ export async function generatePostCopy(
                 minItems: 1,
                 maxItems: 3,
               },
+              tags: {
+                type: "array",
+                items: { type: "string" },
+                minItems: 2,
+                maxItems: 5,
+              },
             },
             required: [
               "title",
@@ -106,6 +114,7 @@ export async function generatePostCopy(
               "imagePrompt",
               "imageAlt",
               "topics",
+              "tags",
             ],
           },
         },
@@ -233,6 +242,7 @@ export async function generatePostCommentReply(
           description: post.generated.description,
           body: truncateSourceText(post.generated.body, 16000),
           topics: post.generated.topics,
+          tags: post.generated.tags,
           sourceLabel: post.source.sourceLabel,
           sourceTitle: post.source.sourceTitle,
           sourceUrl: post.source.primaryUrl,
@@ -481,6 +491,7 @@ function validateGeneratedCopy(value: unknown): GeneratedCopy {
     imagePrompt: `${value.imagePrompt.trim()} ${realisticImagePromptConstraint}`,
     imageAlt: value.imageAlt.trim(),
     topics: value.topics,
+    tags: value.tags.map((tag) => tag.trim()),
   };
 }
 
@@ -498,6 +509,12 @@ function isGeneratedCopy(value: unknown): value is GeneratedCopy {
     (value as GeneratedCopy).topics.length <= 3 &&
     (value as GeneratedCopy).topics.every((topic) =>
       generatedPostTopics.includes(topic),
+    ) &&
+    Array.isArray((value as GeneratedCopy).tags) &&
+    (value as GeneratedCopy).tags.length >= 2 &&
+    (value as GeneratedCopy).tags.length <= 5 &&
+    (value as GeneratedCopy).tags.every(
+      (tag) => typeof tag === "string" && tag.trim().length > 0,
     )
   );
 }

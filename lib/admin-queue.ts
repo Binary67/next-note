@@ -40,6 +40,7 @@ export type AdminQueuedPost = {
   queuedAt: string;
   scheduledPublishAt: string | null;
   topics: GeneratedPostTopic[];
+  tags: string[];
 };
 
 export async function readAdminQueueSnapshot(): Promise<AdminQueueSnapshot> {
@@ -93,6 +94,7 @@ export async function readAdminQueueSnapshot(): Promise<AdminQueueSnapshot> {
         publishIntervalMs: config.publishIntervalMs,
       })?.toISOString() ?? null,
       topics: post.topics,
+      tags: post.tags,
     })),
   };
 }

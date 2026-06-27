@@ -1,4 +1,4 @@
-export type FeedTab = "For You" | "Latest" | "Saved";
+export type FeedTab = "For You" | "Latest" | "Explore" | "Saved";
 
 export type PrimaryNavItem = "Home" | "Explore" | "Topics" | "Saved" | "Profile";
 

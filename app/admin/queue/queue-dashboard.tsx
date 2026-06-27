@@ -181,6 +181,14 @@ export function QueueDashboard({
                                   {topic}
                                 </span>
                               ))}
+                              {post.tags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="rounded-md bg-white px-2 py-1 text-xs font-medium text-[var(--app-muted)] ring-1 ring-[var(--app-line-soft)]"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
                             </div>
                           </div>
 

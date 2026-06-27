@@ -240,6 +240,20 @@ function PostRail({ post }: { post: GeneratedPost }) {
               ))}
             </div>
           </div>
+
+          <div className="border-t border-[var(--app-line-soft)] p-5">
+            <h2 className="text-base font-semibold">Tags</h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {post.generated.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full bg-white px-3 py-1.5 text-sm font-medium text-[var(--app-muted)] ring-1 ring-[var(--app-line-soft)]"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
         </section>
       </div>
     </aside>

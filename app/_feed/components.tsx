@@ -23,7 +23,7 @@ import {
 } from "./icons";
 import type { FeedTab, InteractionState, PrimaryNavItem } from "./types";
 
-const tabs: FeedTab[] = ["For You", "Latest", "Saved"];
+const tabs: FeedTab[] = ["For You", "Latest", "Explore", "Saved"];
 
 type NavIcon = (props: { className?: string }) => ReactNode;
 
@@ -78,7 +78,7 @@ export function FeedTabs({
 }) {
   return (
     <div className="app-glass sticky top-[68px] z-30 border-b border-[var(--app-line-soft)] px-4 py-3 lg:top-0 lg:px-8">
-      <div className="grid h-10 grid-cols-3 rounded-full bg-[var(--app-bg)] p-1 ring-1 ring-[var(--app-line-soft)]">
+      <div className="grid h-10 grid-cols-4 rounded-full bg-[var(--app-bg)] p-1 ring-1 ring-[var(--app-line-soft)]">
         {tabs.map((tab) => (
           <button
             key={tab}
@@ -203,7 +203,7 @@ export function RightRail({
             <div>
               <h2 className="text-base font-semibold">Tune your feed</h2>
               <p className="mt-1 text-sm leading-5 text-[var(--app-muted)]">
-                Select topics to shape Latest and For You.
+                Select topics to shape Latest, For You, and Explore.
               </p>
             </div>
             <span className="rounded-full bg-[var(--app-blue-soft)] px-2.5 py-1 text-sm font-semibold text-[var(--app-blue)]">
@@ -225,7 +225,7 @@ export function RightRail({
         <section className="border-t border-[var(--app-line-soft)] p-5">
           <h2 className="text-base font-semibold">Reading mode</h2>
           <p className="mt-2 text-sm leading-6 text-[var(--app-muted)]">
-            Latest stays chronological. For You blends stronger matches with discovery.
+            Latest follows selected topics. For You blends stronger matches with discovery. Explore looks nearby.
           </p>
         </section>
 
@@ -349,6 +349,14 @@ export function PostCard({
             {topic}
           </span>
         ))}
+        {post.tags.map((tag) => (
+          <span
+            key={tag}
+            className="inline-flex max-w-[14rem] truncate rounded-full bg-white px-3 py-1 text-sm font-medium text-[var(--app-muted)] ring-1 ring-[var(--app-line-soft)]"
+          >
+            {tag}
+          </span>
+        ))}
         <SourceLink href={post.primaryUrl}>{post.primaryLabel}</SourceLink>
         {post.secondaryUrl ? (
           <SourceLink href={post.secondaryUrl}>
@@ -422,6 +430,8 @@ export function EmptyFeed({
     ? "Loading posts"
     : activeTab === "Saved"
       ? "No saved posts"
+      : activeTab === "Explore"
+        ? "No nearby posts"
       : "No posts yet";
 
   return (
@@ -433,6 +443,8 @@ export function EmptyFeed({
       <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[var(--app-muted)]">
         {activeTab === "Saved"
           ? "Bookmarked posts will stay in this local view."
+          : activeTab === "Explore"
+            ? "Nearby discovery posts will appear after new posts are generated."
           : "New Next Dispatch posts will appear here when they are published."}
       </p>
     </div>

@@ -358,6 +358,7 @@ export function toGeneratedPostIndexItem(
     comments: post.source.comments,
     contentModel: post.meta.contentModel,
     topics: post.generated.topics,
+    tags: post.generated.tags,
   };
 }
 

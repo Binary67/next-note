@@ -11,7 +11,11 @@ import {
   RightRail,
   TopicStrip,
 } from "@/app/_feed/components";
-import { rankLatestPosts, rankPostsForYou } from "@/app/_feed/ranking";
+import {
+  rankLatestPosts,
+  rankPostsForExplore,
+  rankPostsForYou,
+} from "@/app/_feed/ranking";
 import {
   useStoredTopicPreferences,
   writeStoredTopicPreferences,
@@ -97,6 +101,10 @@ export default function Home() {
       return rankPostsForYou(posts, selectedTopics, interactions);
     }
 
+    if (activeTab === "Explore") {
+      return rankPostsForExplore(posts, selectedTopics);
+    }
+
     return rankLatestPosts(posts, selectedTopics);
   }, [activeTab, interactions, posts, selectedTopics]);
 
@@ -114,8 +122,11 @@ export default function Home() {
   }
 
   function toggleTopic(topic: GeneratedPostTopic): void {
-    setActiveTab("For You");
-    setActiveNavItem("Home");
+    if (activeTab !== "Explore") {
+      setActiveTab("For You");
+      setActiveNavItem("Home");
+    }
+
     writeStoredTopicPreferences(
       selectedTopics.includes(topic)
         ? selectedTopics.filter((selectedTopic) => selectedTopic !== topic)
@@ -125,7 +136,9 @@ export default function Home() {
 
   function changeFeedTab(tab: FeedTab): void {
     setActiveTab(tab);
-    setActiveNavItem(tab === "Saved" ? "Saved" : "Home");
+    setActiveNavItem(
+      tab === "Saved" ? "Saved" : tab === "Explore" ? "Explore" : "Home",
+    );
   }
 
   async function refreshHomeFeed(): Promise<void> {
@@ -154,6 +167,13 @@ export default function Home() {
     if (item === "Saved") {
       setActiveNavItem("Saved");
       setActiveTab("Saved");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (item === "Explore") {
+      setActiveNavItem("Explore");
+      setActiveTab("Explore");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
