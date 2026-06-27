@@ -20,3 +20,4 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Fast static validation, such as linting or type checking, is allowed by default.
 - Do not run runtime tests, browser checks, or browser-use tooling by default. The user will run those manually.
 - Run runtime tests or browser checks only when the user specifically asks for them.
+- Do not run the server unless you are told to. 

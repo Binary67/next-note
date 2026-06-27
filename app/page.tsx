@@ -50,7 +50,7 @@ async function fetchPosts(): Promise<GeneratedPostIndexItem[]> {
 
 export default function Home() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<FeedTab>("For You");
+  const [activeTab, setActiveTab] = useState<FeedTab>("Latest");
   const [activeNavItem, setActiveNavItem] = useState<PrimaryNavItem>("Home");
   const [posts, setPosts] = useState<GeneratedPostIndexItem[]>([]);
   const [interactions, setInteractions] = useState<
@@ -171,7 +171,7 @@ export default function Home() {
 
   async function refreshHomeFeed(): Promise<void> {
     setActiveNavItem("Home");
-    setActiveTab("For You");
+    setActiveTab("Latest");
     setIsLoading(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
 
