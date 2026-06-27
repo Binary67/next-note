@@ -1,17 +1,19 @@
 "use client";
 
 import {
-  ActionSheet,
   BottomNav,
   DesktopSidebar,
+  MobileHeader,
+} from "@/app/_feed/feed-navigation";
+import {
+  ActionSheet,
   EmptyFeed,
   FeedTabs,
   FeedViewHeader,
-  InterestsPanel,
-  MobileHeader,
-  PostCard,
   RightRail,
-} from "@/app/_feed/components";
+} from "@/app/_feed/feed-shell";
+import { InterestsPanel } from "@/app/_feed/interests-panel";
+import { PostCard } from "@/app/_feed/post-card";
 import {
   rankLatestPosts,
   rankPostsForExplore,
