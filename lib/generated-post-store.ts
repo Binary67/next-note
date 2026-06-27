@@ -16,6 +16,7 @@ import type {
   GeneratedPostGenerationMode,
   GeneratedPostIndexItem,
   GeneratedPostMaintenanceState,
+  PublicGeneratedPostIndexItem,
   PostCommentMessage,
   PostCommentThread,
   QueuedGeneratedPostIndexItem,
@@ -359,6 +360,33 @@ export function toGeneratedPostIndexItem(
     contentModel: post.meta.contentModel,
     topics: post.generated.topics,
     tags: post.generated.tags,
+  };
+}
+
+export function toPublicGeneratedPostIndexItem(
+  post: GeneratedPostIndexItem,
+): PublicGeneratedPostIndexItem {
+  return {
+    id: post.id,
+    title: post.title,
+    description: post.description,
+    imagePath: post.imagePath,
+    imageAlt: post.imageAlt,
+    createdAt: post.createdAt,
+    sourceType: post.sourceType,
+    sourceId: post.sourceId,
+    sourceLabel: post.sourceLabel,
+    primaryUrl: post.primaryUrl,
+    primaryLabel: post.primaryLabel,
+    secondaryUrl: post.secondaryUrl,
+    secondaryLabel: post.secondaryLabel,
+    sourceTitle: post.sourceTitle,
+    sourceBy: post.sourceBy,
+    publishedAt: post.publishedAt,
+    score: post.score,
+    comments: post.comments,
+    topics: post.topics,
+    tags: post.tags,
   };
 }
 

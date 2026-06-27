@@ -2,8 +2,8 @@
 
 import {
   generatedPostTopics,
-  type GeneratedPostIndexItem,
   type GeneratedPostTopic,
+  type PublicGeneratedPostIndexItem as GeneratedPostIndexItem,
 } from "@/lib/generated-post-types";
 import Image from "next/image";
 import Link from "next/link";

@@ -1,7 +1,7 @@
 import {
   generatedPostTopics,
-  type GeneratedPostIndexItem,
   type GeneratedPostTopic,
+  type PublicGeneratedPostIndexItem as GeneratedPostIndexItem,
 } from "@/lib/generated-post-types";
 import { readAdjacentGeneratedPostTopics } from "@/lib/generated-post-topic-policy";
 import { topicInterestWeights } from "./types";

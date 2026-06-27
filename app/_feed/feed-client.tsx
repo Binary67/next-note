@@ -29,8 +29,8 @@ import type {
   TopicInterestLevel,
 } from "@/app/_feed/types";
 import type {
-  GeneratedPostIndexItem,
   GeneratedPostTopic,
+  PublicGeneratedPostIndexItem as GeneratedPostIndexItem,
 } from "@/lib/generated-post-types";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";

@@ -103,6 +103,11 @@ export type GeneratedPostIndexItem = {
   tags: string[];
 };
 
+export type PublicGeneratedPostIndexItem = Omit<
+  GeneratedPostIndexItem,
+  "contentModel"
+>;
+
 export type GeneratedPostGenerationMode = "preferred" | "adjacent" | "explore";
 
 export type QueuedGeneratedPostIndexItem = GeneratedPostIndexItem & {
