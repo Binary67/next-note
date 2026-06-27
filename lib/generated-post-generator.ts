@@ -26,14 +26,13 @@ import {
   generatePostImage,
   getAzureModelNames,
 } from "./azure-openai";
-import {
-  canonicalizeSourceUrl,
-  fetchHackerNewsCandidates,
-} from "./hacker-news";
+import { fetchHackerNewsCandidates } from "./hacker-news";
+import { canonicalizeSourceUrl } from "./source-url";
 
 type SourceAdapter = {
   type: GeneratedPostSourceType;
   label: string;
+  supportsTopicFiltering: boolean;
   fetchCandidates: (
     context: SourceAdapterContext,
   ) => AsyncGenerator<SourceCandidate>;
@@ -49,12 +48,14 @@ const sourceAdapters: SourceAdapter[] = [
   {
     type: "hackernews",
     label: "Hacker News",
+    supportsTopicFiltering: false,
     fetchCandidates: ({ usedSourceIds, usedSourceUrls }) =>
       fetchHackerNewsCandidates(usedSourceIds, usedSourceUrls),
   },
   {
     type: "arxiv",
     label: "arXiv",
+    supportsTopicFiltering: true,
     fetchCandidates: ({ preferredTopics, usedSourceIds }) =>
       fetchArxivCandidates(preferredTopics, usedSourceIds),
   },
@@ -79,20 +80,36 @@ export async function generatePost(
   const usedIndex = [...index, ...queuedIndex];
   const consumedItems = await readConsumedSourceItems();
   const usedSourceUrls = readUsedSourceUrls(usedIndex, consumedItems);
+  let fallbackCandidate: SourceCandidate | undefined;
+  const preferTopicFiltering =
+    preferredTopics.length > 0 && options.generationMode !== "explore";
 
-  for (const adapter of orderSourceAdapters(usedIndex)) {
-    const post = await generatePostFromSource({
+  for (const adapter of orderSourceAdapters(usedIndex, preferTopicFiltering)) {
+    const candidateResult = await findAcceptedSourceCandidate({
       adapter,
       preferredTopics,
       index: usedIndex,
       consumedItems,
       usedSourceUrls,
-      options,
     });
 
-    if (post) {
-      return post;
+    if (!candidateResult) {
+      continue;
     }
+
+    if (candidateResult.matchesPreferredTopics) {
+      return saveAcceptedSourcePost(
+        candidateResult.candidate,
+        preferredTopics,
+        options,
+      );
+    }
+
+    fallbackCandidate ??= candidateResult.candidate;
+  }
+
+  if (fallbackCandidate) {
+    return saveAcceptedSourcePost(fallbackCandidate, preferredTopics, options);
   }
 
   throw new Error(
@@ -100,21 +117,24 @@ export async function generatePost(
   );
 }
 
-async function generatePostFromSource({
+type SourceCandidateResult = {
+  candidate: SourceCandidate;
+  matchesPreferredTopics: boolean;
+};
+
+async function findAcceptedSourceCandidate({
   adapter,
   preferredTopics,
   index,
   consumedItems,
   usedSourceUrls,
-  options,
 }: {
   adapter: SourceAdapter;
   preferredTopics: GeneratedPostTopic[];
   index: GeneratedPostIndexItem[];
   consumedItems: ConsumedSourceItem[];
   usedSourceUrls: Set<string>;
-  options: GeneratePostOptions;
-}): Promise<GeneratedPostIndexItem | undefined> {
+}): Promise<SourceCandidateResult | undefined> {
   let fallbackCandidate: SourceCandidate | undefined;
   const usedSourceIds = readUsedSourceIds(adapter.type, index, consumedItems);
 
@@ -145,14 +165,20 @@ async function generatePostFromSource({
       preferredTopics.length === 0 ||
       sourceQuality.matchedPreferredTopics.length > 0
     ) {
-      return saveAcceptedSourcePost(candidate, preferredTopics, options);
+      return {
+        candidate,
+        matchesPreferredTopics: true,
+      };
     }
 
     fallbackCandidate ??= candidate;
   }
 
   if (fallbackCandidate) {
-    return saveAcceptedSourcePost(fallbackCandidate, preferredTopics, options);
+    return {
+      candidate: fallbackCandidate,
+      matchesPreferredTopics: false,
+    };
   }
 
   return undefined;
@@ -212,7 +238,10 @@ async function saveAcceptedSourcePost(
   return toGeneratedPostIndexItem(post);
 }
 
-function orderSourceAdapters(index: GeneratedPostIndexItem[]): SourceAdapter[] {
+function orderSourceAdapters(
+  index: GeneratedPostIndexItem[],
+  preferTopicFiltering: boolean,
+): SourceAdapter[] {
   const latestSourcePositions = new Map<GeneratedPostSourceType, number>();
 
   index.forEach((post, position) => {
@@ -221,7 +250,7 @@ function orderSourceAdapters(index: GeneratedPostIndexItem[]): SourceAdapter[] {
     }
   });
 
-  return [...sourceAdapters].sort((left, right) => {
+  const orderedAdapters = [...sourceAdapters].sort((left, right) => {
     const leftPosition =
       latestSourcePositions.get(left.type) ?? Number.POSITIVE_INFINITY;
     const rightPosition =
@@ -233,6 +262,15 @@ function orderSourceAdapters(index: GeneratedPostIndexItem[]): SourceAdapter[] {
 
     return rightPosition - leftPosition;
   });
+
+  if (!preferTopicFiltering) {
+    return orderedAdapters;
+  }
+
+  return [
+    ...orderedAdapters.filter((adapter) => adapter.supportsTopicFiltering),
+    ...orderedAdapters.filter((adapter) => !adapter.supportsTopicFiltering),
+  ];
 }
 
 function readUsedSourceIds(
