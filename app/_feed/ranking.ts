@@ -4,7 +4,8 @@ import {
   type GeneratedPostTopic,
 } from "@/lib/generated-post-types";
 import { readAdjacentGeneratedPostTopics } from "@/lib/generated-post-topic-policy";
-import type { InteractionState } from "./types";
+import { topicInterestWeights } from "./types";
+import type { InteractionState, TopicInterestPreferences } from "./types";
 
 const forYouSlotPattern = [
   "direct",
@@ -51,23 +52,25 @@ type RankedPost<TBucket extends string = ForYouBucket> = {
 
 export function rankLatestPosts(
   posts: GeneratedPostIndexItem[],
-  selectedTopics: GeneratedPostTopic[],
+  topicPreferences: TopicInterestPreferences,
 ): GeneratedPostIndexItem[] {
-  if (selectedTopics.length === 0) {
+  const preferredTopics = readPreferredTopics(topicPreferences);
+
+  if (preferredTopics.length === 0) {
     return sortPostsByCreatedAt(posts);
   }
 
   return sortPostsByCreatedAt(
-    posts.filter((post) => hasSelectedTopic(post, selectedTopics)),
+    posts.filter((post) => hasPreferredTopic(post, preferredTopics)),
   );
 }
 
 export function rankPostsForYou(
   posts: GeneratedPostIndexItem[],
-  selectedTopics: GeneratedPostTopic[],
+  topicPreferences: TopicInterestPreferences,
   interactions: Record<string, InteractionState>,
 ): GeneratedPostIndexItem[] {
-  const profile = buildTopicProfile(posts, selectedTopics, interactions);
+  const profile = buildTopicProfile(posts, topicPreferences, interactions);
 
   if (!hasTopicProfile(profile)) {
     return sortPostsByCreatedAt(posts);
@@ -99,11 +102,12 @@ export function rankPostsForYou(
 
 export function rankPostsForExplore(
   posts: GeneratedPostIndexItem[],
-  selectedTopics: GeneratedPostTopic[],
+  topicPreferences: TopicInterestPreferences,
 ): GeneratedPostIndexItem[] {
-  const selectedTopicSet = new Set(selectedTopics);
-  const adjacentTopicSet = new Set(readAdjacentGeneratedPostTopics(selectedTopics));
-  const profile = buildExploreTopicProfile(selectedTopics, adjacentTopicSet);
+  const preferredTopics = readPreferredTopics(topicPreferences);
+  const selectedTopicSet = new Set(preferredTopics);
+  const adjacentTopicSet = new Set(readAdjacentGeneratedPostTopics(preferredTopics));
+  const profile = buildExploreTopicProfile(topicPreferences, adjacentTopicSet);
   const now = Date.now();
   const rankedPosts = posts
     .map((post) =>
@@ -122,13 +126,13 @@ export function rankPostsForExplore(
 
 function buildTopicProfile(
   posts: GeneratedPostIndexItem[],
-  selectedTopics: GeneratedPostTopic[],
+  topicPreferences: TopicInterestPreferences,
   interactions: Record<string, InteractionState>,
 ): TopicProfile {
   const profile = createEmptyTopicProfile();
 
-  selectedTopics.forEach((topic) => {
-    profile[topic] += 1;
+  generatedPostTopics.forEach((topic) => {
+    profile[topic] += readTopicPreferenceWeight(topicPreferences, topic);
   });
 
   posts.forEach((post) => {
@@ -151,7 +155,7 @@ function buildTopicProfile(
 }
 
 function buildExploreTopicProfile(
-  selectedTopics: GeneratedPostTopic[],
+  topicPreferences: TopicInterestPreferences,
   adjacentTopicSet: Set<GeneratedPostTopic>,
 ): TopicProfile {
   const profile = createEmptyTopicProfile();
@@ -160,8 +164,11 @@ function buildExploreTopicProfile(
     profile[topic] = 1;
   });
 
-  selectedTopics.forEach((topic) => {
-    profile[topic] = 0.25;
+  generatedPostTopics.forEach((topic) => {
+    profile[topic] = Math.max(
+      profile[topic],
+      readTopicPreferenceWeight(topicPreferences, topic) * 0.25,
+    );
   });
 
   return profile;
@@ -515,11 +522,26 @@ function hasTopicProfile(profile: TopicProfile): boolean {
   return generatedPostTopics.some((topic) => profile[topic] > 0);
 }
 
-function hasSelectedTopic(
+function hasPreferredTopic(
   post: GeneratedPostIndexItem,
-  selectedTopics: GeneratedPostTopic[],
+  preferredTopics: GeneratedPostTopic[],
 ): boolean {
-  return post.topics.some((topic) => selectedTopics.includes(topic));
+  return post.topics.some((topic) => preferredTopics.includes(topic));
+}
+
+function readPreferredTopics(
+  topicPreferences: TopicInterestPreferences,
+): GeneratedPostTopic[] {
+  return generatedPostTopics.filter(
+    (topic) => readTopicPreferenceWeight(topicPreferences, topic) > 0,
+  );
+}
+
+function readTopicPreferenceWeight(
+  topicPreferences: TopicInterestPreferences,
+  topic: GeneratedPostTopic,
+): number {
+  return topicInterestWeights[topicPreferences[topic] ?? "off"];
 }
 
 function createEmptyTopicProfile(): TopicProfile {

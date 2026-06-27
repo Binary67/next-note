@@ -7,10 +7,10 @@ import {
   EmptyFeed,
   FeedTabs,
   FeedViewHeader,
+  InterestsPanel,
   MobileHeader,
   PostCard,
   RightRail,
-  TopicStrip,
 } from "@/app/_feed/components";
 import {
   rankLatestPosts,
@@ -26,6 +26,7 @@ import type {
   HomeFeedTab,
   InteractionState,
   PrimaryNavItem,
+  TopicInterestLevel,
 } from "@/app/_feed/types";
 import type {
   GeneratedPostIndexItem,
@@ -63,7 +64,7 @@ export default function Home() {
     Record<string, InteractionState>
   >({});
   const [isLoading, setIsLoading] = useState(true);
-  const selectedTopics = useStoredTopicPreferences();
+  const topicPreferences = useStoredTopicPreferences();
   const [panelMessage, setPanelMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,16 +104,20 @@ export default function Home() {
       return posts.filter((post) => interactions[post.id]?.bookmarked);
     }
 
+    if (activeTab === "Interests") {
+      return [];
+    }
+
     if (activeTab === "For You") {
-      return rankPostsForYou(posts, selectedTopics, interactions);
+      return rankPostsForYou(posts, topicPreferences, interactions);
     }
 
     if (activeTab === "Explore") {
-      return rankPostsForExplore(posts, selectedTopics);
+      return rankPostsForExplore(posts, topicPreferences);
     }
 
-    return rankLatestPosts(posts, selectedTopics);
-  }, [activeTab, interactions, posts, selectedTopics]);
+    return rankLatestPosts(posts, topicPreferences);
+  }, [activeTab, interactions, posts, topicPreferences]);
 
   function toggleInteraction(
     postId: string,
@@ -127,17 +132,19 @@ export default function Home() {
     }));
   }
 
-  function toggleTopic(topic: GeneratedPostTopic): void {
-    if (activeTab !== "Explore") {
-      setActiveTab("For You");
-      setActiveNavItem("Home");
+  function changeTopicPreference(
+    topic: GeneratedPostTopic,
+    level: TopicInterestLevel,
+  ): void {
+    const nextPreferences = { ...topicPreferences };
+
+    if (level === "off") {
+      delete nextPreferences[topic];
+    } else {
+      nextPreferences[topic] = level;
     }
 
-    writeStoredTopicPreferences(
-      selectedTopics.includes(topic)
-        ? selectedTopics.filter((selectedTopic) => selectedTopic !== topic)
-        : [...selectedTopics, topic],
-    );
+    writeStoredTopicPreferences(nextPreferences);
   }
 
   function changeFeedTab(tab: HomeFeedTab): void {
@@ -182,6 +189,13 @@ export default function Home() {
       return;
     }
 
+    if (item === "Interests") {
+      setActiveNavItem("Interests");
+      setActiveTab("Interests");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     setPanelMessage(
       item === "Profile" ? "Profile preview opened" : `${item} selected`,
     );
@@ -205,38 +219,38 @@ export default function Home() {
           ) : (
             <FeedViewHeader title={activeTab} />
           )}
-          {activeTab !== "Saved" ? (
-            <TopicStrip
-              selectedTopics={selectedTopics}
-              onToggleTopic={toggleTopic}
-            />
-          ) : null}
 
           <div className="pb-28 lg:pb-8">
-            {visiblePosts.map((post, index) => (
-              <PostCard
-                key={post.id}
-                post={post}
-                isAboveFold={index === 0}
-                interactions={interactions[post.id] ?? {}}
-                onToggle={toggleInteraction}
-                onComment={() => router.push(`/posts/${post.id}#discussion`)}
-                onMore={() => setPanelMessage(`${post.title} menu opened`)}
+            {activeTab === "Interests" ? (
+              <InterestsPanel
+                preferences={topicPreferences}
+                onChangePreference={changeTopicPreference}
               />
-            ))}
+            ) : (
+              <>
+                {visiblePosts.map((post, index) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    isAboveFold={index === 0}
+                    interactions={interactions[post.id] ?? {}}
+                    onToggle={toggleInteraction}
+                    onComment={() =>
+                      router.push(`/posts/${post.id}#discussion`)
+                    }
+                    onMore={() => setPanelMessage(`${post.title} menu opened`)}
+                  />
+                ))}
 
-            {visiblePosts.length === 0 ? (
-              <EmptyFeed activeTab={activeTab} isLoading={isLoading} />
-            ) : null}
+                {visiblePosts.length === 0 ? (
+                  <EmptyFeed activeTab={activeTab} isLoading={isLoading} />
+                ) : null}
+              </>
+            )}
           </div>
         </section>
 
-        <RightRail
-          postCount={posts.length}
-          selectedTopics={selectedTopics}
-          onToggleTopic={toggleTopic}
-          onSelect={setPanelMessage}
-        />
+        <RightRail postCount={posts.length} onSelect={setPanelMessage} />
       </div>
 
       <BottomNav

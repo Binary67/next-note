@@ -5,11 +5,16 @@ import {
   type GeneratedPostTopic,
 } from "@/lib/generated-post-types";
 import { useMemo, useSyncExternalStore } from "react";
+import {
+  topicInterestLevels,
+  type TopicInterestLevel,
+  type TopicInterestPreferences,
+} from "./types";
 
 const topicPreferenceStorageKey = "next-dispatch-topic-preferences";
 const topicPreferenceStorageEvent = "next-dispatch-topic-preferences-updated";
 
-export function useStoredTopicPreferences(): GeneratedPostTopic[] {
+export function useStoredTopicPreferences(): TopicInterestPreferences {
   const snapshot = useSyncExternalStore(
     subscribeToTopicPreferenceChanges,
     readTopicPreferenceSnapshot,
@@ -20,9 +25,12 @@ export function useStoredTopicPreferences(): GeneratedPostTopic[] {
 }
 
 export function writeStoredTopicPreferences(
-  topics: GeneratedPostTopic[],
+  preferences: TopicInterestPreferences,
 ): void {
-  window.localStorage.setItem(topicPreferenceStorageKey, JSON.stringify(topics));
+  window.localStorage.setItem(
+    topicPreferenceStorageKey,
+    JSON.stringify(preferences),
+  );
   window.dispatchEvent(new Event(topicPreferenceStorageEvent));
 }
 
@@ -48,33 +56,51 @@ function subscribeToTopicPreferenceChanges(
 
 function readTopicPreferenceSnapshot(): string {
   if (typeof window === "undefined") {
-    return "[]";
+    return "{}";
   }
 
-  return window.localStorage.getItem(topicPreferenceStorageKey) ?? "[]";
+  return window.localStorage.getItem(topicPreferenceStorageKey) ?? "{}";
 }
 
 function readEmptyTopicPreferenceSnapshot(): string {
-  return "[]";
+  return "{}";
 }
 
-function parseTopicPreferenceSnapshot(snapshot: string): GeneratedPostTopic[] {
+function parseTopicPreferenceSnapshot(
+  snapshot: string,
+): TopicInterestPreferences {
   try {
-    const parsedTopics = JSON.parse(snapshot) as unknown;
+    const parsedPreferences = JSON.parse(snapshot) as unknown;
 
-    if (Array.isArray(parsedTopics)) {
-      return parsedTopics.filter(isGeneratedPostTopic);
+    if (parsedPreferences && typeof parsedPreferences === "object") {
+      return Object.entries(parsedPreferences).reduce<TopicInterestPreferences>(
+        (preferences, [topic, level]) => {
+          if (isGeneratedPostTopic(topic) && isTopicInterestLevel(level)) {
+            preferences[topic] = level;
+          }
+
+          return preferences;
+        },
+        {},
+      );
     }
   } catch {
-    return [];
+    return {};
   }
 
-  return [];
+  return {};
 }
 
 function isGeneratedPostTopic(value: unknown): value is GeneratedPostTopic {
   return (
     typeof value === "string" &&
     (generatedPostTopics as readonly string[]).includes(value)
+  );
+}
+
+function isTopicInterestLevel(value: unknown): value is TopicInterestLevel {
+  return (
+    typeof value === "string" &&
+    (topicInterestLevels as readonly string[]).includes(value)
   );
 }
