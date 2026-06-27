@@ -21,9 +21,14 @@ import {
   SparkIcon,
   UserIcon,
 } from "./icons";
-import type { FeedTab, InteractionState, PrimaryNavItem } from "./types";
+import type {
+  FeedTab,
+  HomeFeedTab,
+  InteractionState,
+  PrimaryNavItem,
+} from "./types";
 
-const tabs: FeedTab[] = ["For You", "Latest", "Explore", "Saved"];
+const homeTabs: HomeFeedTab[] = ["For You", "Latest"];
 
 type NavIcon = (props: { className?: string }) => ReactNode;
 
@@ -73,13 +78,13 @@ export function FeedTabs({
   activeTab,
   onChange,
 }: {
-  activeTab: FeedTab;
-  onChange: (tab: FeedTab) => void;
+  activeTab: HomeFeedTab;
+  onChange: (tab: HomeFeedTab) => void;
 }) {
   return (
     <div className="app-glass sticky top-[68px] z-30 border-b border-[var(--app-line-soft)] px-4 py-3 lg:top-0 lg:px-8">
-      <div className="grid h-10 grid-cols-4 rounded-full bg-[var(--app-bg)] p-1 ring-1 ring-[var(--app-line-soft)]">
-        {tabs.map((tab) => (
+      <div className="grid h-10 grid-cols-2 rounded-full bg-[var(--app-bg)] p-1 ring-1 ring-[var(--app-line-soft)]">
+        {homeTabs.map((tab) => (
           <button
             key={tab}
             className={`rounded-full text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-inset focus:ring-[rgba(0,113,227,0.12)] ${
@@ -94,6 +99,22 @@ export function FeedTabs({
             {tab}
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+export function FeedViewHeader({
+  title,
+}: {
+  title: Exclude<FeedTab, HomeFeedTab>;
+}) {
+  return (
+    <div className="app-glass sticky top-[68px] z-30 border-b border-[var(--app-line-soft)] px-4 py-3 lg:top-0 lg:px-8">
+      <div className="flex h-10 items-center">
+        <h2 className="text-xl font-semibold tracking-[0] text-[var(--app-text)]">
+          {title}
+        </h2>
       </div>
     </div>
   );

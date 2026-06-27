@@ -6,6 +6,7 @@ import {
   DesktopSidebar,
   EmptyFeed,
   FeedTabs,
+  FeedViewHeader,
   MobileHeader,
   PostCard,
   RightRail,
@@ -22,6 +23,7 @@ import {
 } from "@/app/_feed/topic-preferences";
 import type {
   FeedTab,
+  HomeFeedTab,
   InteractionState,
   PrimaryNavItem,
 } from "@/app/_feed/types";
@@ -46,6 +48,10 @@ async function fetchPosts(): Promise<GeneratedPostIndexItem[]> {
   }
 
   return payload.posts ?? [];
+}
+
+function isHomeFeedTab(tab: FeedTab): tab is HomeFeedTab {
+  return tab === "For You" || tab === "Latest";
 }
 
 export default function Home() {
@@ -134,11 +140,9 @@ export default function Home() {
     );
   }
 
-  function changeFeedTab(tab: FeedTab): void {
+  function changeFeedTab(tab: HomeFeedTab): void {
     setActiveTab(tab);
-    setActiveNavItem(
-      tab === "Saved" ? "Saved" : tab === "Explore" ? "Explore" : "Home",
-    );
+    setActiveNavItem("Home");
   }
 
   async function refreshHomeFeed(): Promise<void> {
@@ -196,11 +200,17 @@ export default function Home() {
             onMenu={() => setPanelMessage("Mobile menu opened")}
             onProfile={() => setPanelMessage("Profile preview opened")}
           />
-          <FeedTabs activeTab={activeTab} onChange={changeFeedTab} />
-          <TopicStrip
-            selectedTopics={selectedTopics}
-            onToggleTopic={toggleTopic}
-          />
+          {isHomeFeedTab(activeTab) ? (
+            <FeedTabs activeTab={activeTab} onChange={changeFeedTab} />
+          ) : (
+            <FeedViewHeader title={activeTab} />
+          )}
+          {activeTab !== "Saved" ? (
+            <TopicStrip
+              selectedTopics={selectedTopics}
+              onToggleTopic={toggleTopic}
+            />
+          ) : null}
 
           <div className="pb-28 lg:pb-8">
             {visiblePosts.map((post, index) => (
