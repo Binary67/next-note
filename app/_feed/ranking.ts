@@ -31,6 +31,9 @@ const exploreSlotPattern = [
 type ForYouBucket = (typeof forYouSlotPattern)[number];
 type ExploreBucket = (typeof exploreSlotPattern)[number] | "direct";
 
+const forYouBucketOrder = ["direct", "adjacent", "discovery"] as const;
+const exploreBucketOrder = ["adjacent", "bridge", "broader", "direct"] as const;
+
 const topicSpecificityWeight: Record<GeneratedPostTopic, number> = {
   AI: 1,
   Technology: 0.65,
@@ -89,14 +92,10 @@ export function rankPostsForYou(
       ),
     )
     .sort(compareRankedPosts);
-  const directPosts = rankedPosts.filter((post) => post.bucket === "direct");
-  const adjacentPosts = rankedPosts.filter((post) => post.bucket === "adjacent");
-  const discoveryPosts = rankedPosts.filter(
-    (post) => post.bucket === "discovery",
-  );
+  const buckets = bucketRankedPosts(rankedPosts, forYouBucketOrder);
 
   return diversifyRankedPosts(
-    mixRankedPosts(directPosts, adjacentPosts, discoveryPosts),
+    mixRankedPosts(buckets, rankedPosts.length),
   ).map(({ post }) => post);
 }
 
@@ -114,13 +113,10 @@ export function rankPostsForExplore(
       rankPostForExplore(post, selectedTopicSet, adjacentTopicSet, profile, now),
     )
     .sort(compareRankedPosts);
-  const adjacentPosts = rankedPosts.filter((post) => post.bucket === "adjacent");
-  const bridgePosts = rankedPosts.filter((post) => post.bucket === "bridge");
-  const broaderPosts = rankedPosts.filter((post) => post.bucket === "broader");
-  const directPosts = rankedPosts.filter((post) => post.bucket === "direct");
+  const buckets = bucketRankedPosts(rankedPosts, exploreBucketOrder);
 
   return diversifyRankedPosts(
-    mixExploreRankedPosts(adjacentPosts, bridgePosts, broaderPosts, directPosts),
+    mixExploreRankedPosts(buckets, rankedPosts.length),
   ).map(({ post }) => post);
 }
 
@@ -228,24 +224,17 @@ function rankPostForExplore(
 }
 
 function mixRankedPosts(
-  directPosts: RankedPost<ForYouBucket>[],
-  adjacentPosts: RankedPost<ForYouBucket>[],
-  discoveryPosts: RankedPost<ForYouBucket>[],
+  buckets: Record<ForYouBucket, RankedPost<ForYouBucket>[]>,
+  totalPosts: number,
 ): RankedPost<ForYouBucket>[] {
-  const buckets: Record<ForYouBucket, RankedPost<ForYouBucket>[]> = {
-    direct: [...directPosts],
-    adjacent: [...adjacentPosts],
-    discovery: [...discoveryPosts],
-  };
-  const totalPosts =
-    directPosts.length + adjacentPosts.length + discoveryPosts.length;
+  const cursors = createBucketCursors(forYouBucketOrder);
   const mixedPosts: RankedPost<ForYouBucket>[] = [];
 
   for (let index = 0; mixedPosts.length < totalPosts; index += 1) {
     const bucket = forYouSlotPattern[index % forYouSlotPattern.length];
     const nextPost =
-      buckets[bucket].shift() ??
-      takeBestAvailableRankedPost(buckets, forYouSlotPattern);
+      takeNextRankedPost(buckets, cursors, bucket) ??
+      takeBestAvailableRankedPost(buckets, cursors, forYouBucketOrder);
 
     if (nextPost) {
       mixedPosts.push(nextPost);
@@ -256,27 +245,17 @@ function mixRankedPosts(
 }
 
 function mixExploreRankedPosts(
-  adjacentPosts: RankedPost<ExploreBucket>[],
-  bridgePosts: RankedPost<ExploreBucket>[],
-  broaderPosts: RankedPost<ExploreBucket>[],
-  directPosts: RankedPost<ExploreBucket>[],
+  buckets: Record<ExploreBucket, RankedPost<ExploreBucket>[]>,
+  totalPosts: number,
 ): RankedPost<ExploreBucket>[] {
-  const buckets: Record<ExploreBucket, RankedPost<ExploreBucket>[]> = {
-    adjacent: [...adjacentPosts],
-    bridge: [...bridgePosts],
-    broader: [...broaderPosts],
-    direct: [...directPosts],
-  };
-  const bucketOrder = ["adjacent", "bridge", "broader", "direct"] as const;
-  const totalPosts =
-    adjacentPosts.length + bridgePosts.length + broaderPosts.length + directPosts.length;
+  const cursors = createBucketCursors(exploreBucketOrder);
   const mixedPosts: RankedPost<ExploreBucket>[] = [];
 
   for (let index = 0; mixedPosts.length < totalPosts; index += 1) {
     const bucket = exploreSlotPattern[index % exploreSlotPattern.length];
     const nextPost =
-      buckets[bucket].shift() ??
-      takeBestAvailableRankedPost(buckets, bucketOrder);
+      takeNextRankedPost(buckets, cursors, bucket) ??
+      takeBestAvailableRankedPost(buckets, cursors, exploreBucketOrder);
 
     if (nextPost) {
       mixedPosts.push(nextPost);
@@ -289,52 +268,60 @@ function mixExploreRankedPosts(
 function diversifyRankedPosts<TBucket extends string>(
   rankedPosts: RankedPost<TBucket>[],
 ): RankedPost<TBucket>[] {
-  const remainingPosts = [...rankedPosts];
+  const selectedIndexes = rankedPosts.map(() => false);
   const diversifiedPosts: RankedPost<TBucket>[] = [];
 
-  while (remainingPosts.length > 0) {
+  while (diversifiedPosts.length < rankedPosts.length) {
     const nextIndex = findDiverseCandidateIndex(
-      remainingPosts,
+      rankedPosts,
       diversifiedPosts,
+      selectedIndexes,
     );
-    const [nextPost] = remainingPosts.splice(nextIndex, 1);
 
-    diversifiedPosts.push(nextPost);
+    selectedIndexes[nextIndex] = true;
+    diversifiedPosts.push(rankedPosts[nextIndex]);
   }
 
   return diversifiedPosts;
 }
 
 function findDiverseCandidateIndex<TBucket extends string>(
-  remainingPosts: RankedPost<TBucket>[],
+  rankedPosts: RankedPost<TBucket>[],
   selectedPosts: RankedPost<TBucket>[],
+  selectedIndexes: boolean[],
 ): number {
+  const firstAvailableIndex = selectedIndexes.findIndex(
+    (isSelected) => !isSelected,
+  );
+
   if (selectedPosts.length < 2) {
-    return 0;
+    return firstAvailableIndex;
   }
 
   const [previousPost, currentPost] = selectedPosts.slice(-2);
 
   if (previousPost.primaryTopic !== currentPost.primaryTopic) {
-    return 0;
+    return firstAvailableIndex;
   }
 
-  const diverseIndex = remainingPosts.findIndex(
-    (post) => post.primaryTopic !== currentPost.primaryTopic,
+  const diverseIndex = rankedPosts.findIndex(
+    (post, index) =>
+      !selectedIndexes[index] && post.primaryTopic !== currentPost.primaryTopic,
   );
 
-  return diverseIndex === -1 ? 0 : diverseIndex;
+  return diverseIndex === -1 ? firstAvailableIndex : diverseIndex;
 }
 
 function takeBestAvailableRankedPost<TBucket extends string>(
   buckets: Record<TBucket, RankedPost<TBucket>[]>,
+  cursors: Record<TBucket, number>,
   bucketOrder: readonly TBucket[],
 ): RankedPost<TBucket> | undefined {
   let bestBucket: TBucket | undefined;
   let bestPost: RankedPost<TBucket> | undefined;
 
   bucketOrder.forEach((bucket) => {
-    const post = buckets[bucket][0];
+    const post = buckets[bucket][cursors[bucket]];
 
     if (!post) {
       return;
@@ -346,7 +333,56 @@ function takeBestAvailableRankedPost<TBucket extends string>(
     }
   });
 
-  return bestBucket ? buckets[bestBucket].shift() : undefined;
+  return bestBucket
+    ? takeNextRankedPost(buckets, cursors, bestBucket)
+    : undefined;
+}
+
+function bucketRankedPosts<TBucket extends string>(
+  rankedPosts: RankedPost<TBucket>[],
+  bucketOrder: readonly TBucket[],
+): Record<TBucket, RankedPost<TBucket>[]> {
+  const buckets = bucketOrder.reduce(
+    (nextBuckets, bucket) => {
+      nextBuckets[bucket] = [];
+
+      return nextBuckets;
+    },
+    {} as Record<TBucket, RankedPost<TBucket>[]>,
+  );
+
+  rankedPosts.forEach((post) => {
+    buckets[post.bucket].push(post);
+  });
+
+  return buckets;
+}
+
+function createBucketCursors<TBucket extends string>(
+  bucketOrder: readonly TBucket[],
+): Record<TBucket, number> {
+  return bucketOrder.reduce(
+    (cursors, bucket) => {
+      cursors[bucket] = 0;
+
+      return cursors;
+    },
+    {} as Record<TBucket, number>,
+  );
+}
+
+function takeNextRankedPost<TBucket extends string>(
+  buckets: Record<TBucket, RankedPost<TBucket>[]>,
+  cursors: Record<TBucket, number>,
+  bucket: TBucket,
+): RankedPost<TBucket> | undefined {
+  const post = buckets[bucket][cursors[bucket]];
+
+  if (post) {
+    cursors[bucket] += 1;
+  }
+
+  return post;
 }
 
 function getForYouBucket(
