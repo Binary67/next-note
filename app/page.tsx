@@ -33,10 +33,6 @@ type PostsResponse = {
   error?: string;
 };
 
-type MaintenanceResponse = {
-  publishedPosts?: GeneratedPostIndexItem[];
-};
-
 async function fetchPosts(): Promise<GeneratedPostIndexItem[]> {
   const response = await fetch("/api/posts");
   const payload = (await response.json()) as PostsResponse;
@@ -91,43 +87,6 @@ export default function Home() {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    async function maintainPosts() {
-      try {
-        const response = await fetch("/api/posts/maintain", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ topics: selectedTopics }),
-        });
-        const payload = (await response.json()) as MaintenanceResponse;
-
-        if (!active || !response.ok || !payload.publishedPosts?.length) {
-          return;
-        }
-
-        setPosts((current) => [
-          ...(payload.publishedPosts as GeneratedPostIndexItem[]),
-          ...current.filter(
-            (post) =>
-              !payload.publishedPosts?.some(
-                (publishedPost) => publishedPost.id === post.id,
-              ),
-          ),
-        ]);
-      } catch {
-        return;
-      }
-    }
-
-    maintainPosts();
-
-    return () => {
-      active = false;
-    };
-  }, [selectedTopics]);
 
   const visiblePosts = useMemo(() => {
     if (activeTab === "Saved") {

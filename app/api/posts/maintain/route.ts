@@ -3,11 +3,18 @@ import {
   generatedPostTopics,
   type GeneratedPostTopic,
 } from "@/lib/generated-post-types";
+import { timingSafeEqual } from "node:crypto";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
+const maintenanceTokenHeader = "x-maintenance-token";
+
 export async function POST(request: Request) {
+  if (!verifyMaintenanceToken(request.headers.get(maintenanceTokenHeader))) {
+    return Response.json({ error: "Invalid maintenance token." }, { status: 401 });
+  }
+
   try {
     const result = await maintainGeneratedPosts(await readPreferredTopics(request));
 
@@ -18,6 +25,22 @@ export async function POST(request: Request) {
 
     return Response.json({ error: message }, { status: 500 });
   }
+}
+
+function verifyMaintenanceToken(value: string | null): boolean {
+  const token = process.env.NEXT_DISPATCH_MAINTENANCE_TOKEN?.trim();
+
+  return Boolean(token && value && safeEqual(value.trim(), token));
+}
+
+function safeEqual(left: string, right: string): boolean {
+  const leftBuffer = Buffer.from(left);
+  const rightBuffer = Buffer.from(right);
+
+  return (
+    leftBuffer.length === rightBuffer.length &&
+    timingSafeEqual(leftBuffer, rightBuffer)
+  );
 }
 
 async function readPreferredTopics(
