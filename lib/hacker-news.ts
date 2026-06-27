@@ -21,6 +21,7 @@ export type ArticlePreview = {
 
 const hackerNewsBaseUrl = "https://hacker-news.firebaseio.com/v0";
 const topStoryScanLimit = 20;
+const storyMetadataConcurrency = 4;
 const maxArticleHtmlLength = 500000;
 const maxArticleTextLength = 30000;
 
@@ -29,30 +30,41 @@ export async function* fetchUnusedHackerNewsStories(
   usedSourceUrls: Set<string>,
 ): AsyncGenerator<{ story: HackerNewsStory; articlePreview: ArticlePreview }> {
   const ids = await fetchJson<number[]>(`${hackerNewsBaseUrl}/topstories.json`);
+  const candidateIds = ids
+    .slice(0, topStoryScanLimit)
+    .filter((id) => !usedItemIds.has(id));
 
-  for (const id of ids.slice(0, topStoryScanLimit)) {
-    if (usedItemIds.has(id)) {
-      continue;
-    }
-
-    const item = await fetchJson<HackerNewsStory | null>(
-      `${hackerNewsBaseUrl}/item/${id}.json`,
+  for (
+    let index = 0;
+    index < candidateIds.length;
+    index += storyMetadataConcurrency
+  ) {
+    const items = await Promise.all(
+      candidateIds
+        .slice(index, index + storyMetadataConcurrency)
+        .map((id) =>
+          fetchJson<HackerNewsStory | null>(
+            `${hackerNewsBaseUrl}/item/${id}.json`,
+          ),
+        ),
     );
 
-    if (!isUsableStory(item)) {
-      continue;
+    for (const item of items) {
+      if (!isUsableStory(item)) {
+        continue;
+      }
+
+      const sourceUrl = canonicalizeSourceUrl(item.url);
+
+      if (sourceUrl && usedSourceUrls.has(sourceUrl)) {
+        continue;
+      }
+
+      yield {
+        story: item,
+        articlePreview: await fetchArticlePreview(item.url),
+      };
     }
-
-    const sourceUrl = canonicalizeSourceUrl(item.url);
-
-    if (sourceUrl && usedSourceUrls.has(sourceUrl)) {
-      continue;
-    }
-
-    yield {
-      story: item,
-      articlePreview: await fetchArticlePreview(item.url),
-    };
   }
 }
 
