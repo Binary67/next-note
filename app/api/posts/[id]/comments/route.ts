@@ -4,6 +4,7 @@ import {
   readPostCommentThreads,
   savePostCommentThread,
 } from "@/lib/generated-post-store";
+import { recordLearnedPostCommentSignal } from "@/lib/user-preference-store";
 import type {
   PostCommentMessage,
   PostCommentThread,
@@ -80,6 +81,7 @@ export async function POST(
     };
 
     await savePostCommentThread(thread);
+    await recordLearnedPostCommentSignal(id);
 
     return Response.json({ thread }, { status: 201 });
   } catch (error) {

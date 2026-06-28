@@ -21,10 +21,8 @@ type GeneratedCopy = {
 
 type SourceQuality = {
   accepted: boolean;
-  category: string;
   confidence: number;
   reason: string;
-  matchedPreferredTopics: GeneratedPostTopic[];
 };
 
 type GeneratedCommentReply = {
@@ -143,7 +141,6 @@ export async function generatePostCopy(
 
 export async function evaluateSourceQuality(
   source: SourceCandidate,
-  preferredTopics: GeneratedPostTopic[] = [],
 ): Promise<SourceQuality> {
   const env = loadAzureEnv();
   const response = await fetch(new URL("responses", env.chatEndpoint), {
@@ -155,12 +152,10 @@ export async function evaluateSourceQuality(
         "You are a strict source quality filter for a technology and research reading feed. Accept only sources with enough concrete, informative material to teach a reader something useful inside the app. Reject clickbait, advertisements, job posts, pure product marketing, meme posts, thin metadata, pages that mainly ask the reader to click elsewhere, and sources with too little source text. arXiv abstracts may be accepted when the abstract clearly states the problem, approach, and contribution.",
       input: JSON.stringify({
         task: "Decide whether this source should be turned into a feed post.",
-        preferredTopics,
         acceptanceGuidance: [
           "Accept technical news, engineering writeups, research abstracts, policy or business analysis, and substantive product updates.",
           "Reject sources that cannot support a self-contained briefing without speculation.",
           "Be strict when the readable source text is missing or mostly boilerplate.",
-          "If preferred topics are provided, identify which of them the source meaningfully matches. Do not reject an otherwise informative source only because it does not match a preference.",
         ],
         source: buildSourceInput(source, 8000),
       }),
@@ -174,21 +169,13 @@ export async function evaluateSourceQuality(
             additionalProperties: false,
             properties: {
               accepted: { type: "boolean" },
-              category: { type: "string" },
               confidence: { type: "number" },
               reason: { type: "string" },
-              matchedPreferredTopics: {
-                type: "array",
-                items: { type: "string", enum: generatedPostTopics },
-                maxItems: 3,
-              },
             },
             required: [
               "accepted",
-              "category",
               "confidence",
               "reason",
-              "matchedPreferredTopics",
             ],
           },
         },
@@ -526,10 +513,8 @@ function validateSourceQuality(value: unknown): SourceQuality {
 
   return {
     accepted: value.accepted,
-    category: value.category.trim(),
     confidence: value.confidence,
     reason: value.reason.trim(),
-    matchedPreferredTopics: value.matchedPreferredTopics,
   };
 }
 
@@ -538,15 +523,9 @@ function isSourceQuality(value: unknown): value is SourceQuality {
     typeof value === "object" &&
     value !== null &&
     typeof (value as SourceQuality).accepted === "boolean" &&
-    typeof (value as SourceQuality).category === "string" &&
     typeof (value as SourceQuality).confidence === "number" &&
     Number.isFinite((value as SourceQuality).confidence) &&
-    typeof (value as SourceQuality).reason === "string" &&
-    Array.isArray((value as SourceQuality).matchedPreferredTopics) &&
-    (value as SourceQuality).matchedPreferredTopics.length <= 3 &&
-    (value as SourceQuality).matchedPreferredTopics.every((topic) =>
-      generatedPostTopics.includes(topic),
-    )
+    typeof (value as SourceQuality).reason === "string"
   );
 }
 

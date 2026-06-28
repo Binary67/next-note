@@ -4,8 +4,8 @@ import {
   type PublicGeneratedPostIndexItem as GeneratedPostIndexItem,
 } from "@/lib/generated-post-types";
 import { readAdjacentGeneratedPostTopics } from "@/lib/generated-post-topic-policy";
-import { topicInterestWeights } from "./types";
-import type { InteractionState, TopicInterestPreferences } from "./types";
+import type { LearnedPreferenceProfile } from "@/lib/user-preference-types";
+import type { InteractionState } from "./types";
 
 export const topicSpecificityWeight: Record<GeneratedPostTopic, number> = {
   AI: 1,
@@ -21,17 +21,14 @@ export type TopicProfile = Record<GeneratedPostTopic, number>;
 
 export function buildTopicProfile(
   posts: GeneratedPostIndexItem[],
-  topicPreferences: TopicInterestPreferences,
-  interactions: Record<string, InteractionState>,
+  learnedProfile: LearnedPreferenceProfile,
 ): TopicProfile {
   const profile = createEmptyTopicProfile();
 
-  generatedPostTopics.forEach((topic) => {
-    profile[topic] += readTopicPreferenceWeight(topicPreferences, topic);
-  });
-
   posts.forEach((post) => {
-    const signal = getPostInteractionPreferenceSignal(interactions[post.id]);
+    const signal = getPostInteractionPreferenceSignal(
+      learnedProfile.interactions[post.id],
+    );
 
     if (signal === 0) {
       return;
@@ -50,7 +47,7 @@ export function buildTopicProfile(
 }
 
 export function buildExploreTopicProfile(
-  topicPreferences: TopicInterestPreferences,
+  learnedProfile: LearnedPreferenceProfile,
   adjacentTopicSet: Set<GeneratedPostTopic>,
 ): TopicProfile {
   const profile = createEmptyTopicProfile();
@@ -59,14 +56,21 @@ export function buildExploreTopicProfile(
     profile[topic] = 1;
   });
 
-  generatedPostTopics.forEach((topic) => {
-    profile[topic] = Math.max(
-      profile[topic],
-      readTopicPreferenceWeight(topicPreferences, topic) * 0.25,
-    );
+  learnedProfile.topics.forEach(({ topic, score }) => {
+    profile[topic] = Math.max(profile[topic], score * 0.25);
   });
 
   return profile;
+}
+
+export function buildTagProfile(
+  learnedProfile: LearnedPreferenceProfile,
+): Record<string, number> {
+  return learnedProfile.tags.reduce<Record<string, number>>((profile, item) => {
+    profile[item.tag.toLowerCase()] = item.score;
+
+    return profile;
+  }, {});
 }
 
 export function buildAdjacentTopicSet(
@@ -93,19 +97,10 @@ export function hasTopicProfile(profile: TopicProfile): boolean {
   return generatedPostTopics.some((topic) => profile[topic] > 0);
 }
 
-export function hasPreferredTopic(
-  post: GeneratedPostIndexItem,
-  preferredTopics: GeneratedPostTopic[],
-): boolean {
-  return post.topics.some((topic) => preferredTopics.includes(topic));
-}
-
 export function readPreferredTopics(
-  topicPreferences: TopicInterestPreferences,
+  learnedProfile: LearnedPreferenceProfile,
 ): GeneratedPostTopic[] {
-  return generatedPostTopics.filter(
-    (topic) => readTopicPreferenceWeight(topicPreferences, topic) > 0,
-  );
+  return learnedProfile.topics.map((topic) => topic.topic);
 }
 
 function getPostInteractionPreferenceSignal(
@@ -118,16 +113,10 @@ function getPostInteractionPreferenceSignal(
   return Math.min(
     (interactions.bookmarked ? 0.9 : 0) +
       (interactions.liked ? 0.65 : 0) +
-      (interactions.reposted ? 0.45 : 0),
+      (interactions.reposted ? 0.45 : 0) +
+      Math.min(interactions.commentCount ?? 0, 3) * 0.75,
     1,
   );
-}
-
-function readTopicPreferenceWeight(
-  topicPreferences: TopicInterestPreferences,
-  topic: GeneratedPostTopic,
-): number {
-  return topicInterestWeights[topicPreferences[topic] ?? "off"];
 }
 
 function createEmptyTopicProfile(): TopicProfile {

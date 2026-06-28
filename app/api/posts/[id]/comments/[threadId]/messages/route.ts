@@ -4,6 +4,7 @@ import {
   readGeneratedPost,
   readPostCommentThreads,
 } from "@/lib/generated-post-store";
+import { recordLearnedPostCommentSignal } from "@/lib/user-preference-store";
 import type { PostCommentMessage } from "@/lib/generated-post-types";
 import { randomUUID } from "node:crypto";
 
@@ -73,6 +74,8 @@ export async function POST(
     if (!nextThread) {
       return Response.json({ error: "Thread not found." }, { status: 404 });
     }
+
+    await recordLearnedPostCommentSignal(id);
 
     return Response.json({ thread: nextThread });
   } catch (error) {

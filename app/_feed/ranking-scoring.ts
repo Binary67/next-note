@@ -21,11 +21,13 @@ export type RankedPost<TBucket extends string = ForYouBucket> = {
 export function rankPostForYou(
   post: GeneratedPostIndexItem,
   profile: TopicProfile,
+  tagProfile: Record<string, number>,
   adjacentTopicSet: Set<GeneratedPostTopic>,
   interactions: InteractionState | undefined,
   now: number,
 ): RankedPost {
   const topicAffinity = getPostTopicAffinity(post, profile);
+  const tagAffinity = getPostTagAffinity(post, tagProfile);
   const bucket = getForYouBucket(post, topicAffinity, adjacentTopicSet);
   const interactionAffinity = getPostInteractionAffinity(interactions);
   const sourceQuality = getSourceQualityScore(post);
@@ -38,11 +40,12 @@ export function rankPostForYou(
     bucket,
     primaryTopic: getPrimaryTopic(post, profile),
     score:
-      topicAffinity * 0.35 +
+      topicAffinity * 0.28 +
+      tagAffinity * 0.12 +
       interactionAffinity * 0.25 +
       sourceQuality * 0.15 +
       recency * 0.15 +
-      explorationBoost * 0.1,
+      explorationBoost * 0.05,
   };
 }
 
@@ -197,7 +200,21 @@ function getPostInteractionAffinity(
   return Math.min(
     (interactions.bookmarked ? 1 : 0) +
       (interactions.liked ? 0.75 : 0) +
-      (interactions.reposted ? 0.5 : 0),
+      (interactions.reposted ? 0.5 : 0) +
+      Math.min(interactions.commentCount ?? 0, 3) * 0.75,
+    1,
+  );
+}
+
+function getPostTagAffinity(
+  post: GeneratedPostIndexItem,
+  tagProfile: Record<string, number>,
+): number {
+  return Math.min(
+    post.tags.reduce(
+      (score, tag) => Math.max(score, tagProfile[tag.toLowerCase()] ?? 0),
+      0,
+    ),
     1,
   );
 }

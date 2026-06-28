@@ -1,153 +1,240 @@
-import {
-  generatedPostTopics,
-  type GeneratedPostTopic,
-} from "@/lib/generated-post-types";
-import { topicInterestLevels } from "./types";
 import type {
-  TopicInterestLevel,
-  TopicInterestPreferences,
-} from "./types";
-
-const topicInterestLabels: Record<TopicInterestLevel, string> = {
-  off: "Off",
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
+  LearnedPreferenceProfile,
+  LearnedPreferenceSignal,
+  LearnedPreferenceTag,
+  LearnedPreferenceTopic,
+} from "@/lib/user-preference-types";
+import type { ReactNode } from "react";
 
 export function InterestsPanel({
-  preferences,
-  onChangePreference,
+  profile,
+  onResetProfile,
 }: {
-  preferences: TopicInterestPreferences;
-  onChangePreference: (
-    topic: GeneratedPostTopic,
-    level: TopicInterestLevel,
-  ) => void;
+  profile: LearnedPreferenceProfile;
+  onResetProfile: () => void;
 }) {
-  const activeCount = generatedPostTopics.filter(
-    (topic) => readTopicInterestLevel(preferences, topic) !== "off",
-  ).length;
+  const hasSignals = profile.totalSignals > 0;
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
       <section className="border-b border-[var(--app-line-soft)] pb-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-[0]">Interests</h2>
+            <h2 className="text-xl font-semibold tracking-[0]">
+              Learned interests
+            </h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-[var(--app-muted)]">
-              Choose how strongly each topic should shape For You, Latest, and Explore.
+              Topics and tags inferred from saved posts, likes, reposts, and comments.
             </p>
           </div>
-          <span className="rounded-full bg-[var(--app-blue-soft)] px-2.5 py-1 text-sm font-semibold text-[var(--app-blue)]">
-            {activeCount}
-          </span>
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="rounded-full bg-[var(--app-blue-soft)] px-2.5 py-1 text-sm font-semibold text-[var(--app-blue)]">
+              {profile.totalSignals}
+            </span>
+            <button
+              className="inline-flex h-9 items-center justify-center rounded-full border border-[var(--app-line)] bg-white px-4 text-sm font-semibold text-[var(--app-text)] transition hover:border-[var(--app-blue)] hover:text-[var(--app-blue)] focus:outline-none focus:ring-4 focus:ring-[rgba(0,113,227,0.12)] disabled:cursor-not-allowed disabled:opacity-50"
+              type="button"
+              disabled={!hasSignals}
+              onClick={onResetProfile}
+            >
+              Reset
+            </button>
+          </div>
         </div>
       </section>
 
-      <div className="divide-y divide-[var(--app-line-soft)]">
-        {generatedPostTopics.map((topic) => (
-          <InterestRow
-            key={topic}
-            topic={topic}
-            level={readTopicInterestLevel(preferences, topic)}
-            onChange={onChangePreference}
-          />
-        ))}
+      {hasSignals ? (
+        <>
+          <section className="grid gap-8 border-b border-[var(--app-line-soft)] py-6 lg:grid-cols-2">
+            <PreferenceList
+              title="Preferred topics"
+              items={profile.topics}
+              emptyLabel="No topic signals yet."
+              renderItem={(item) => (
+                <WeightedRow
+                  key={item.topic}
+                  label={item.topic}
+                  score={item.score}
+                  signalCount={item.signalCount}
+                />
+              )}
+            />
+            <PreferenceList
+              title="Preferred tags"
+              items={profile.tags}
+              emptyLabel="No tag signals yet."
+              renderItem={(item) => (
+                <WeightedRow
+                  key={item.tag}
+                  label={item.tag}
+                  score={item.score}
+                  signalCount={item.signalCount}
+                />
+              )}
+            />
+          </section>
+
+          <section className="py-6">
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold uppercase tracking-[0.08em] text-[var(--app-muted-strong)]">
+                Recent signals
+              </h3>
+              <span className="text-sm text-[var(--app-muted)]">
+                {profile.engagedPostCount} posts
+              </span>
+            </div>
+            <div className="divide-y divide-[var(--app-line-soft)]">
+              {profile.recentSignals.map((signal) => (
+                <RecentSignalRow key={signal.postId} signal={signal} />
+              ))}
+            </div>
+          </section>
+        </>
+      ) : (
+        <section className="py-10">
+          <h3 className="text-base font-semibold text-[var(--app-text)]">
+            No learned interests yet
+          </h3>
+          <p className="mt-2 max-w-md text-sm leading-6 text-[var(--app-muted)]">
+            The profile will appear after posts receive likes, saves, reposts, or comments.
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function PreferenceList<TItem extends LearnedPreferenceTopic | LearnedPreferenceTag>({
+  title,
+  items,
+  emptyLabel,
+  renderItem,
+}: {
+  title: string;
+  items: TItem[];
+  emptyLabel: string;
+  renderItem: (item: TItem) => ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <h3 className="text-sm font-semibold uppercase tracking-[0.08em] text-[var(--app-muted-strong)]">
+        {title}
+      </h3>
+      <div className="mt-4 space-y-4">
+        {items.length > 0 ? (
+          items.map(renderItem)
+        ) : (
+          <p className="text-sm leading-6 text-[var(--app-muted)]">{emptyLabel}</p>
+        )}
       </div>
     </div>
   );
 }
 
-function InterestRow({
-  topic,
-  level,
-  onChange,
+function WeightedRow({
+  label,
+  score,
+  signalCount,
 }: {
-  topic: GeneratedPostTopic;
-  level: TopicInterestLevel;
-  onChange: (topic: GeneratedPostTopic, level: TopicInterestLevel) => void;
+  label: string;
+  score: number;
+  signalCount: number;
 }) {
-  const levelIndex = topicInterestLevels.indexOf(level);
+  const width = `${Math.max(score * 100, 4)}%`;
 
   return (
-    <section className="grid gap-4 py-5 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,18rem)] sm:items-center">
-      <div className="min-w-0">
-        <div className="flex items-center gap-3">
-          <h3 className="text-base font-semibold">{topic}</h3>
-          <span className="rounded-full bg-[var(--app-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--app-muted-strong)]">
-            {topicInterestLabels[level]}
-          </span>
-        </div>
-        <p className="mt-1 text-sm leading-5 text-[var(--app-muted)]">
-          {readTopicInterestDescription(level)}
-        </p>
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate text-sm font-semibold text-[var(--app-text)]">
+          {label}
+        </span>
+        <span className="shrink-0 text-xs font-medium text-[var(--app-muted)]">
+          {formatScore(score)}
+        </span>
       </div>
-
-      <div className="min-w-0">
-        <input
-          className="w-full accent-[var(--app-blue)]"
-          type="range"
-          min={0}
-          max={topicInterestLevels.length - 1}
-          step={1}
-          value={levelIndex}
-          aria-label={`${topic} interest strength`}
-          onChange={(event) => {
-            const nextLevel =
-              topicInterestLevels[Number(event.currentTarget.value)] ?? "off";
-
-            onChange(topic, nextLevel);
-          }}
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--app-bg)]">
+        <div
+          className="h-full rounded-full bg-[var(--app-blue)]"
+          style={{ width }}
         />
-        <div className="relative mt-1 h-4 text-[0.7rem] font-medium text-[var(--app-muted)]">
-          {topicInterestLevels.map((interestLevel, index) => {
-            const isFirst = index === 0;
-            const isLast = index === topicInterestLevels.length - 1;
-            const position =
-              (index / (topicInterestLevels.length - 1)) * 100;
-
-            return (
-              <span
-                key={interestLevel}
-                className={`absolute top-0 whitespace-nowrap ${
-                  isFirst
-                    ? "left-0 text-left"
-                    : isLast
-                      ? "right-0 text-right"
-                      : "-translate-x-1/2 text-center"
-                }`}
-                style={isFirst || isLast ? undefined : { left: `${position}%` }}
-              >
-                {topicInterestLabels[interestLevel]}
-              </span>
-            );
-          })}
-        </div>
       </div>
-    </section>
+      <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">
+        {signalCount === 1 ? "1 supporting post" : `${signalCount} supporting posts`}
+      </p>
+    </div>
   );
 }
 
-function readTopicInterestLevel(
-  preferences: TopicInterestPreferences,
-  topic: GeneratedPostTopic,
-): TopicInterestLevel {
-  return preferences[topic] ?? "off";
+function RecentSignalRow({ signal }: { signal: LearnedPreferenceSignal }) {
+  return (
+    <article className="py-4">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h4 className="truncate text-sm font-semibold text-[var(--app-text)]">
+            {signal.title}
+          </h4>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {signal.labels.map((label) => (
+              <span
+                key={label}
+                className="rounded-full bg-[var(--app-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--app-muted-strong)]"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
+        <time
+          className="shrink-0 text-xs font-medium text-[var(--app-muted)]"
+          dateTime={signal.lastEngagedAt}
+        >
+          {formatSignalTime(signal.lastEngagedAt)}
+        </time>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {signal.topics.map((topic) => (
+          <span
+            key={topic}
+            className="rounded-full bg-[var(--app-blue-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--app-blue)]"
+          >
+            {topic}
+          </span>
+        ))}
+        {signal.tags.slice(0, 3).map((tag) => (
+          <span
+            key={tag}
+            className="max-w-[12rem] truncate rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[var(--app-muted)] ring-1 ring-[var(--app-line-soft)]"
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
+    </article>
+  );
 }
 
-function readTopicInterestDescription(level: TopicInterestLevel): string {
-  if (level === "high") {
-    return "Show this topic often when it is available.";
+function formatScore(score: number): string {
+  return `${Math.round(score * 100)}%`;
+}
+
+function formatSignalTime(value: string): string {
+  const createdAt = new Date(value).getTime();
+  const diff = Date.now() - createdAt;
+  const minutes = Math.max(0, Math.floor(diff / 60000));
+
+  if (minutes < 1) {
+    return "now";
   }
 
-  if (level === "medium") {
-    return "Keep this topic in regular rotation.";
+  if (minutes < 60) {
+    return `${minutes}m`;
   }
 
-  if (level === "low") {
-    return "Include this topic occasionally.";
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) {
+    return `${hours}h`;
   }
 
-  return "Do not use this topic as a preference signal.";
+  return `${Math.floor(hours / 24)}d`;
 }

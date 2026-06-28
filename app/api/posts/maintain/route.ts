@@ -3,6 +3,8 @@ import {
   generatedPostTopics,
   type GeneratedPostTopic,
 } from "@/lib/generated-post-types";
+import { readLearnedPreferredTopics } from "@/lib/user-preference-profile";
+import { readLearnedPreferenceProfile } from "@/lib/user-preference-store";
 import { timingSafeEqual } from "node:crypto";
 
 export const runtime = "nodejs";
@@ -16,7 +18,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await maintainGeneratedPosts(await readPreferredTopics(request));
+    const preferredTopics = await readMaintenanceTopics(request);
+    const result = await maintainGeneratedPosts(preferredTopics);
 
     return Response.json(result);
   } catch (error) {
@@ -25,6 +28,18 @@ export async function POST(request: Request) {
 
     return Response.json({ error: message }, { status: 500 });
   }
+}
+
+async function readMaintenanceTopics(
+  request: Request,
+): Promise<GeneratedPostTopic[]> {
+  const requestedTopics = await readPreferredTopics(request);
+
+  if (requestedTopics.length > 0) {
+    return requestedTopics;
+  }
+
+  return readLearnedPreferredTopics(await readLearnedPreferenceProfile());
 }
 
 function verifyMaintenanceToken(value: string | null): boolean {

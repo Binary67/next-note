@@ -10,7 +10,7 @@ import {
   MoreIcon,
   RepeatIcon,
 } from "./icons";
-import type { InteractionState } from "./types";
+import type { FeedInteractionKey, InteractionState } from "./types";
 
 export function PostCard({
   post,
@@ -23,7 +23,7 @@ export function PostCard({
   post: GeneratedPostIndexItem;
   isAboveFold: boolean;
   interactions: InteractionState;
-  onToggle: (postId: string, key: keyof InteractionState) => void;
+  onToggle: (postId: string, key: FeedInteractionKey) => void;
   onComment: () => void;
   onMore: () => void;
 }) {

@@ -80,12 +80,11 @@ export async function generatePost(
   const usedIndex = [...index, ...queuedIndex];
   const consumedItems = await readConsumedSourceItems();
   const usedSourceUrls = readUsedSourceUrls(usedIndex, consumedItems);
-  let fallbackCandidate: SourceCandidate | undefined;
   const preferTopicFiltering =
     preferredTopics.length > 0 && options.generationMode !== "explore";
 
   for (const adapter of orderSourceAdapters(usedIndex, preferTopicFiltering)) {
-    const candidateResult = await findAcceptedSourceCandidate({
+    const candidate = await findAcceptedSourceCandidate({
       adapter,
       preferredTopics,
       index: usedIndex,
@@ -93,34 +92,17 @@ export async function generatePost(
       usedSourceUrls,
     });
 
-    if (!candidateResult) {
+    if (!candidate) {
       continue;
     }
 
-    if (candidateResult.matchesPreferredTopics) {
-      return saveAcceptedSourcePost(
-        candidateResult.candidate,
-        preferredTopics,
-        options,
-      );
-    }
-
-    fallbackCandidate ??= candidateResult.candidate;
-  }
-
-  if (fallbackCandidate) {
-    return saveAcceptedSourcePost(fallbackCandidate, preferredTopics, options);
+    return saveAcceptedSourcePost(candidate, preferredTopics, options);
   }
 
   throw new Error(
     "No informative unused source item was available from Hacker News or arXiv.",
   );
 }
-
-type SourceCandidateResult = {
-  candidate: SourceCandidate;
-  matchesPreferredTopics: boolean;
-};
 
 async function findAcceptedSourceCandidate({
   adapter,
@@ -134,8 +116,7 @@ async function findAcceptedSourceCandidate({
   index: GeneratedPostIndexItem[];
   consumedItems: ConsumedSourceItem[];
   usedSourceUrls: Set<string>;
-}): Promise<SourceCandidateResult | undefined> {
-  let fallbackCandidate: SourceCandidate | undefined;
+}): Promise<SourceCandidate | undefined> {
   const usedSourceIds = readUsedSourceIds(adapter.type, index, consumedItems);
 
   for await (const candidate of adapter.fetchCandidates({
@@ -154,31 +135,14 @@ async function findAcceptedSourceCandidate({
       continue;
     }
 
-    const sourceQuality = await evaluateSourceQuality(candidate, preferredTopics);
+    const sourceQuality = await evaluateSourceQuality(candidate);
 
     if (!sourceQuality.accepted) {
       await markCandidateConsumed(candidate, "rejected_quality");
       continue;
     }
 
-    if (
-      preferredTopics.length === 0 ||
-      sourceQuality.matchedPreferredTopics.length > 0
-    ) {
-      return {
-        candidate,
-        matchesPreferredTopics: true,
-      };
-    }
-
-    fallbackCandidate ??= candidate;
-  }
-
-  if (fallbackCandidate) {
-    return {
-      candidate: fallbackCandidate,
-      matchesPreferredTopics: false,
-    };
+    return candidate;
   }
 
   return undefined;

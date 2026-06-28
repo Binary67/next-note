@@ -19,30 +19,35 @@ import {
   rankPostsForExplore,
   rankPostsForYou,
 } from "@/app/_feed/ranking";
-import {
-  useStoredTopicPreferences,
-  writeStoredTopicPreferences,
-} from "@/app/_feed/topic-preferences";
 import type {
+  FeedInteractionKey,
   FeedTab,
   HomeFeedTab,
-  InteractionState,
   PrimaryNavItem,
-  TopicInterestLevel,
 } from "@/app/_feed/types";
 import type {
-  GeneratedPostTopic,
   PublicGeneratedPostIndexItem as GeneratedPostIndexItem,
 } from "@/lib/generated-post-types";
+import {
+  buildLearnedPreferenceProfile,
+  updatePreferenceInteraction,
+} from "@/lib/user-preference-profile";
+import type { LearnedPreferenceProfile } from "@/lib/user-preference-types";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 type FeedClientProps = {
   initialPosts: GeneratedPostIndexItem[];
+  initialProfile: LearnedPreferenceProfile;
 };
 
 type PostsResponse = {
   posts?: GeneratedPostIndexItem[];
+  error?: string;
+};
+
+type ProfileResponse = {
+  profile?: LearnedPreferenceProfile;
   error?: string;
 };
 
@@ -57,25 +62,55 @@ async function fetchPosts(): Promise<GeneratedPostIndexItem[]> {
   return payload.posts ?? [];
 }
 
+async function saveInteraction(
+  postId: string,
+  key: FeedInteractionKey,
+  active: boolean,
+): Promise<LearnedPreferenceProfile> {
+  const response = await fetch("/api/user-profile/interactions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ postId, key, active }),
+  });
+  const payload = (await response.json()) as ProfileResponse;
+
+  if (!response.ok || !payload.profile) {
+    throw new Error(payload.error ?? "Unable to update profile.");
+  }
+
+  return payload.profile;
+}
+
+async function resetProfile(): Promise<LearnedPreferenceProfile> {
+  const response = await fetch("/api/user-profile", {
+    method: "DELETE",
+  });
+  const payload = (await response.json()) as ProfileResponse;
+
+  if (!response.ok || !payload.profile) {
+    throw new Error(payload.error ?? "Unable to reset profile.");
+  }
+
+  return payload.profile;
+}
+
 function isHomeFeedTab(tab: FeedTab): tab is HomeFeedTab {
   return tab === "For You" || tab === "Latest";
 }
 
-export function FeedClient({ initialPosts }: FeedClientProps) {
+export function FeedClient({ initialPosts, initialProfile }: FeedClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<FeedTab>("Latest");
   const [activeNavItem, setActiveNavItem] = useState<PrimaryNavItem>("Home");
   const [posts, setPosts] = useState<GeneratedPostIndexItem[]>(initialPosts);
-  const [interactions, setInteractions] = useState<
-    Record<string, InteractionState>
-  >({});
+  const [profile, setProfile] =
+    useState<LearnedPreferenceProfile>(initialProfile);
   const [isLoading, setIsLoading] = useState(false);
-  const topicPreferences = useStoredTopicPreferences();
   const [panelMessage, setPanelMessage] = useState<string | null>(null);
 
   const visiblePosts = useMemo(() => {
     if (activeTab === "Saved") {
-      return posts.filter((post) => interactions[post.id]?.bookmarked);
+      return posts.filter((post) => profile.interactions[post.id]?.bookmarked);
     }
 
     if (activeTab === "Interests") {
@@ -83,42 +118,39 @@ export function FeedClient({ initialPosts }: FeedClientProps) {
     }
 
     if (activeTab === "For You") {
-      return rankPostsForYou(posts, topicPreferences, interactions);
+      return rankPostsForYou(posts, profile);
     }
 
     if (activeTab === "Explore") {
-      return rankPostsForExplore(posts, topicPreferences);
+      return rankPostsForExplore(posts, profile);
     }
 
-    return rankLatestPosts(posts, topicPreferences);
-  }, [activeTab, interactions, posts, topicPreferences]);
+    return rankLatestPosts(posts);
+  }, [activeTab, posts, profile]);
 
-  function toggleInteraction(
-    postId: string,
-    key: keyof InteractionState,
-  ): void {
-    setInteractions((current) => ({
-      ...current,
-      [postId]: {
-        ...current[postId],
-        [key]: !current[postId]?.[key],
-      },
-    }));
-  }
+  function toggleInteraction(postId: string, key: FeedInteractionKey): void {
+    const active = !profile.interactions[postId]?.[key];
 
-  function changeTopicPreference(
-    topic: GeneratedPostTopic,
-    level: TopicInterestLevel,
-  ): void {
-    const nextPreferences = { ...topicPreferences };
+    setProfile((current) =>
+      buildLearnedPreferenceProfile(
+        posts,
+        updatePreferenceInteraction(
+          { interactions: current.interactions, updatedAt: current.updatedAt },
+          postId,
+          key,
+          active,
+          new Date().toISOString(),
+        ),
+      ),
+    );
 
-    if (level === "off") {
-      delete nextPreferences[topic];
-    } else {
-      nextPreferences[topic] = level;
-    }
-
-    writeStoredTopicPreferences(nextPreferences);
+    void saveInteraction(postId, key, active)
+      .then(setProfile)
+      .catch((error) => {
+        setPanelMessage(
+          error instanceof Error ? error.message : "Unable to update profile.",
+        );
+      });
   }
 
   function changeFeedTab(tab: HomeFeedTab): void {
@@ -140,6 +172,17 @@ export function FeedClient({ initialPosts }: FeedClientProps) {
       );
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function resetLearnedProfile(): Promise<void> {
+    try {
+      setProfile(await resetProfile());
+      setPanelMessage("Learned profile reset");
+    } catch (error) {
+      setPanelMessage(
+        error instanceof Error ? error.message : "Unable to reset profile.",
+      );
     }
   }
 
@@ -197,8 +240,8 @@ export function FeedClient({ initialPosts }: FeedClientProps) {
           <div className="pb-28 lg:pb-8">
             {activeTab === "Interests" ? (
               <InterestsPanel
-                preferences={topicPreferences}
-                onChangePreference={changeTopicPreference}
+                profile={profile}
+                onResetProfile={resetLearnedProfile}
               />
             ) : (
               <>
@@ -207,7 +250,7 @@ export function FeedClient({ initialPosts }: FeedClientProps) {
                     key={post.id}
                     post={post}
                     isAboveFold={index === 0}
-                    interactions={interactions[post.id] ?? {}}
+                    interactions={profile.interactions[post.id] ?? {}}
                     onToggle={toggleInteraction}
                     onComment={() =>
                       router.push(`/posts/${post.id}#discussion`)

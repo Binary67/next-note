@@ -1,4 +1,7 @@
-import type { GeneratedPostTopic } from "@/lib/generated-post-types";
+import type {
+  UserPostInteractionState,
+  UserProfileInteractionKey,
+} from "@/lib/user-preference-types";
 
 export type HomeFeedTab = "For You" | "Latest";
 
@@ -11,23 +14,6 @@ export type PrimaryNavItem =
   | "Saved"
   | "Profile";
 
-export const topicInterestLevels = ["off", "low", "medium", "high"] as const;
+export type FeedInteractionKey = UserProfileInteractionKey;
 
-export type TopicInterestLevel = (typeof topicInterestLevels)[number];
-
-export type TopicInterestPreferences = Partial<
-  Record<GeneratedPostTopic, TopicInterestLevel>
->;
-
-export const topicInterestWeights: Record<TopicInterestLevel, number> = {
-  off: 0,
-  low: 0.35,
-  medium: 0.7,
-  high: 1,
-};
-
-export type InteractionState = {
-  liked?: boolean;
-  reposted?: boolean;
-  bookmarked?: boolean;
-};
+export type InteractionState = UserPostInteractionState;

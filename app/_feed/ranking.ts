@@ -1,10 +1,11 @@
 import type { PublicGeneratedPostIndexItem as GeneratedPostIndexItem } from "@/lib/generated-post-types";
 import { readAdjacentGeneratedPostTopics } from "@/lib/generated-post-topic-policy";
+import type { LearnedPreferenceProfile } from "@/lib/user-preference-types";
 import {
   buildAdjacentTopicSet,
   buildExploreTopicProfile,
+  buildTagProfile,
   buildTopicProfile,
-  hasPreferredTopic,
   hasTopicProfile,
   readPreferredTopics,
 } from "./ranking-profile";
@@ -18,34 +19,24 @@ import {
   mixExploreRankedPosts,
   mixForYouRankedPosts,
 } from "./ranking-mixing";
-import type { InteractionState, TopicInterestPreferences } from "./types";
 
 export function rankLatestPosts(
   posts: GeneratedPostIndexItem[],
-  topicPreferences: TopicInterestPreferences,
 ): GeneratedPostIndexItem[] {
-  const preferredTopics = readPreferredTopics(topicPreferences);
-
-  if (preferredTopics.length === 0) {
-    return sortPostsByCreatedAt(posts);
-  }
-
-  return sortPostsByCreatedAt(
-    posts.filter((post) => hasPreferredTopic(post, preferredTopics)),
-  );
+  return sortPostsByCreatedAt(posts);
 }
 
 export function rankPostsForYou(
   posts: GeneratedPostIndexItem[],
-  topicPreferences: TopicInterestPreferences,
-  interactions: Record<string, InteractionState>,
+  learnedProfile: LearnedPreferenceProfile,
 ): GeneratedPostIndexItem[] {
-  const profile = buildTopicProfile(posts, topicPreferences, interactions);
+  const profile = buildTopicProfile(posts, learnedProfile);
 
   if (!hasTopicProfile(profile)) {
     return sortPostsByCreatedAt(posts);
   }
 
+  const tagProfile = buildTagProfile(learnedProfile);
   const adjacentTopicSet = buildAdjacentTopicSet(profile);
   const now = Date.now();
   const rankedPosts = posts
@@ -53,8 +44,9 @@ export function rankPostsForYou(
       rankPostForYou(
         post,
         profile,
+        tagProfile,
         adjacentTopicSet,
-        interactions[post.id],
+        learnedProfile.interactions[post.id],
         now,
       ),
     )
@@ -65,12 +57,14 @@ export function rankPostsForYou(
 
 export function rankPostsForExplore(
   posts: GeneratedPostIndexItem[],
-  topicPreferences: TopicInterestPreferences,
+  learnedProfile: LearnedPreferenceProfile,
 ): GeneratedPostIndexItem[] {
-  const preferredTopics = readPreferredTopics(topicPreferences);
+  const preferredTopics = readPreferredTopics(learnedProfile);
   const selectedTopicSet = new Set(preferredTopics);
-  const adjacentTopicSet = new Set(readAdjacentGeneratedPostTopics(preferredTopics));
-  const profile = buildExploreTopicProfile(topicPreferences, adjacentTopicSet);
+  const adjacentTopicSet = new Set(
+    readAdjacentGeneratedPostTopics(preferredTopics),
+  );
+  const profile = buildExploreTopicProfile(learnedProfile, adjacentTopicSet);
   const now = Date.now();
   const rankedPosts = posts
     .map((post) =>
