@@ -5,7 +5,7 @@ import type {
 } from "./generated-post-types";
 
 const arxivApiUrl = "https://export.arxiv.org/api/query";
-const arxivScanLimit = 20;
+const arxivScanLimit = 50;
 const defaultArxivCategories = ["cs.AI", "cs.LG", "cs.CL", "cs.CV", "cs.CR"];
 const arxivTopicCategories: Record<GeneratedPostTopic, string[]> = {
   AI: ["cs.AI", "cs.LG", "cs.CL", "cs.CV", "stat.ML"],

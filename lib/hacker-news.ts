@@ -20,19 +20,29 @@ export type ArticlePreview = {
 };
 
 const hackerNewsBaseUrl = "https://hacker-news.firebaseio.com/v0";
-const topStoryScanLimit = 20;
+const storyListScanLimit = 50;
 const storyMetadataConcurrency = 4;
 const maxArticleHtmlLength = 500000;
 const maxArticleTextLength = 30000;
+const recencySelectionWeight = 0.5;
+const topStorySelectionWeight = 0.5;
 
 export async function* fetchUnusedHackerNewsStories(
   usedItemIds: Set<number>,
   usedSourceUrls: Set<string>,
 ): AsyncGenerator<{ story: HackerNewsStory; articlePreview: ArticlePreview }> {
-  const ids = await fetchJson<number[]>(`${hackerNewsBaseUrl}/topstories.json`);
-  const candidateIds = ids
-    .slice(0, topStoryScanLimit)
-    .filter((id) => !usedItemIds.has(id));
+  const [topStoryIds, newStoryIds] = await Promise.all([
+    fetchJson<number[]>(`${hackerNewsBaseUrl}/topstories.json`),
+    fetchJson<number[]>(`${hackerNewsBaseUrl}/newstories.json`),
+  ]);
+  const topStoryRanks = readStoryRankMap(
+    topStoryIds.slice(0, storyListScanLimit),
+  );
+  const candidateIds = readCandidateStoryIds(
+    [topStoryIds, newStoryIds],
+    usedItemIds,
+  );
+  const stories: HackerNewsStory[] = [];
 
   for (
     let index = 0;
@@ -60,11 +70,15 @@ export async function* fetchUnusedHackerNewsStories(
         continue;
       }
 
-      yield {
-        story: item,
-        articlePreview: await fetchArticlePreview(item.url),
-      };
+      stories.push(item);
     }
+  }
+
+  for (const story of orderStoriesByFreshTopBlend(stories, topStoryRanks)) {
+    yield {
+      story,
+      articlePreview: await fetchArticlePreview(story.url),
+    };
   }
 }
 
@@ -162,6 +176,94 @@ function isUsableStory(item: HackerNewsStory | null): item is HackerNewsStory {
       !("deleted" in item) &&
       !("dead" in item),
   );
+}
+
+function readCandidateStoryIds(
+  idLists: number[][],
+  usedItemIds: Set<number>,
+): number[] {
+  const candidateIds: number[] = [];
+  const seenIds = new Set<number>();
+
+  for (const ids of idLists) {
+    for (const id of ids.slice(0, storyListScanLimit)) {
+      if (usedItemIds.has(id) || seenIds.has(id)) {
+        continue;
+      }
+
+      seenIds.add(id);
+      candidateIds.push(id);
+    }
+  }
+
+  return candidateIds;
+}
+
+function readStoryRankMap(ids: number[]): Map<number, number> {
+  return new Map(ids.map((id, index) => [id, index]));
+}
+
+function orderStoriesByFreshTopBlend(
+  stories: HackerNewsStory[],
+  topStoryRanks: Map<number, number>,
+): HackerNewsStory[] {
+  if (stories.length === 0) {
+    return [];
+  }
+
+  const oldestTime = Math.min(...stories.map((story) => story.time));
+  const newestTime = Math.max(...stories.map((story) => story.time));
+
+  return [...stories].sort((left, right) => {
+    const scoreComparison =
+      readStorySelectionScore(right, oldestTime, newestTime, topStoryRanks) -
+      readStorySelectionScore(left, oldestTime, newestTime, topStoryRanks);
+
+    return scoreComparison || right.time - left.time;
+  });
+}
+
+function readStorySelectionScore(
+  story: HackerNewsStory,
+  oldestTime: number,
+  newestTime: number,
+  topStoryRanks: Map<number, number>,
+): number {
+  return (
+    recencySelectionWeight * readRecencyScore(story.time, oldestTime, newestTime) +
+    topStorySelectionWeight * readTopStoryScore(story.id, topStoryRanks)
+  );
+}
+
+function readRecencyScore(
+  storyTime: number,
+  oldestTime: number,
+  newestTime: number,
+): number {
+  const timeRange = newestTime - oldestTime;
+
+  if (timeRange <= 0) {
+    return 1;
+  }
+
+  return (storyTime - oldestTime) / timeRange;
+}
+
+function readTopStoryScore(
+  storyId: number,
+  topStoryRanks: Map<number, number>,
+): number {
+  const rank = topStoryRanks.get(storyId);
+
+  if (rank === undefined) {
+    return 0;
+  }
+
+  if (topStoryRanks.size <= 1) {
+    return 1;
+  }
+
+  return 1 - rank / (topStoryRanks.size - 1);
 }
 
 function readTitle(html: string): string | undefined {
